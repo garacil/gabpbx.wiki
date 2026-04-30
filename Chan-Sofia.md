@@ -100,23 +100,57 @@ Install Sofia-SIP into `/usr/local` unless you also adjust the build rules.
 Typical Sofia-SIP build:
 
 ```sh
-cd /path/to/sofia-sip
+cd ../sofia-sip
 ./configure --prefix=/usr/local
 make
 make install
 ldconfig
 ```
 
-Then build GABPBX normally:
+In the internal source layout, Sofia-SIP is kept beside GABPBX:
+
+```text
+/home/sources/voip/futurepbx/sofia-sip
+```
+
+From the GABPBX tree, that is normally:
+
+```text
+../sofia-sip
+```
+
+If you see this build error:
+
+```text
+[CC] chan_sofia.c -> chan_sofia.o
+chan_sofia.c:120:10: fatal error: sofia-sip/nua.h: No such file or directory
+  120 | #include <sofia-sip/nua.h>
+      |          ^~~~~~~~~~~~~~~~~
+compilation terminated.
+make[1]: *** [/opt/gabpbx/Makefile.rules:108: chan_sofia.o] Error 1
+make: *** [Makefile:369: channels] Error 2
+```
+
+then Sofia-SIP headers are missing from the compiler include path. Install
+Sofia-SIP to `/usr/local`, then verify:
 
 ```sh
+test -f /usr/local/include/sofia-sip-1.13/sofia-sip/nua.h
+test -f /usr/local/lib/libsofia-sip-ua.so || test -f /usr/local/lib/libsofia-sip-ua.a
+ldconfig -p | grep sofia-sip-ua
+```
+
+After that, build GABPBX again:
+
+```sh
+cd /opt/gabpbx
 ./configure
 make menuselect
-make
+make -j$(nproc)
 make install
 ```
 
-In `make menuselect`, enable or verify:
+Inside `make menuselect`, enable or verify before running the final build:
 
 ```text
 Channel Drivers -> chan_sofia

@@ -11,26 +11,32 @@ operation and implementation notes taken from the source tree.
 - [[Chan-Sofia]] - the Sofia-SIP based SIP channel driver and `chan_sip`
   replacement.
 
-## Planned Chapters
+## Current Chapters
 
-The wiki will be expanded in this order:
+- [[Architecture]]
+- [[Build-and-Installation]]
+- [[Module-Families]]
+- [[Channel-Drivers]]
+- [[Applications]]
+- [[Dialplan-Functions]]
+- [[Codecs-and-Formats]]
+- [[Realtime-and-Resources]]
+- [[CDR-CEL]]
+- [[PBX-and-Bridges]]
+- [[Operations]]
 
-1. Channel drivers: `chan_sofia`, `chan_sip`, DAHDI, IAX2, Local, console and
-   legacy protocol channels.
-2. Core PBX engine: channels, bridging, RTP, dialplan, loader, config, CLI,
-   AMI and realtime.
-3. Applications: Dial, Queue, Voicemail, Playback, Record, ConfBridge,
-   MixMonitor, Fax and utility dialplan applications.
-4. Dialplan functions: SIP functions, CDR/CEL, string, math, realtime, ODBC,
-   channel, caller ID, device state and utility functions.
-5. Codecs and formats: Opus, alaw, ulaw, GSM, G.722, Speex, SLIN, WAV, H.263,
-   H.264 and passthrough formats.
-6. Realtime and databases: PostgreSQL, ODBC, SQLite, MySQL compatibility,
-   cache behavior and schema notes.
-7. Security and operations: TLS, SRTP, NAT, blacklists, authentication, AMI
-   security, logging and service management.
-8. Build and installation: dependencies, menuselect, modules, packaging and
-   runtime verification.
+## Planned Deep Dives
+
+The next pass should expand the most important modules one by one:
+
+1. `res_config_pgsql`
+2. `codec_opus`
+3. `res_rtp_gabpbx`
+4. `res_srtp`
+5. `app_dial`
+6. `app_queue`
+7. `app_voicemail`
+8. `pbx_config`
 
 ## Source Policy
 
