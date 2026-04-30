@@ -40,6 +40,101 @@ make -j$(nproc)
 
 Uppercase `-J` is not the GNU make parallel-build option.
 
+## Debian 13 Install Recipe
+
+This recipe was validated on Debian 13 with source trees in `/opt`:
+
+```text
+/opt/sofia-sip
+/opt/gabpbx
+```
+
+Install the build tools and the common module dependencies used by a practical
+`chan_sofia` installation:
+
+```sh
+apt-get update
+DEBIAN_FRONTEND=noninteractive apt-get install -y \
+  build-essential autoconf automake libtool-bin pkg-config git \
+  libopus-dev libsrtp2-dev libspandsp-dev libpq-dev libxml2-dev \
+  libsqlite3-dev libssl-dev zlib1g-dev uuid-dev libncurses-dev \
+  libedit-dev libcurl4-openssl-dev libjansson-dev libspeex-dev \
+  libspeexdsp-dev libogg-dev libvorbis-dev libasound2-dev libgsm1-dev \
+  unixodbc-dev libldap2-dev libsnmp-dev
+```
+
+Verify the important dependencies:
+
+```sh
+for p in opus libsrtp2 spandsp libpq libxml-2.0 sqlite3 openssl zlib; do
+  pkg-config --exists "$p" && echo "OK $p $(pkg-config --modversion "$p")"
+done
+```
+
+Build and install Sofia-SIP first:
+
+```sh
+cd /opt/sofia-sip
+export PKG_CONFIG_PATH=/usr/local/lib/pkgconfig:/usr/local/lib/x86_64-linux-gnu/pkgconfig:$PKG_CONFIG_PATH
+```
+
+If the Sofia-SIP checkout is missing autotools auxiliary files such as
+`compile`, `missing`, `install-sh`, `config.guess`, or `config.sub`, generate
+them using the upstream bootstrap script:
+
+```sh
+./bootstrap.sh
+```
+
+Then build and install:
+
+```sh
+./configure --prefix=/usr/local
+make -j$(nproc)
+make install
+ldconfig
+pkg-config --modversion sofia-sip-ua
+```
+
+The expected Sofia-SIP package version from the validated Debian 13 build was:
+
+```text
+1.13.17
+```
+
+Build and install GABPBX:
+
+```sh
+cd /opt/gabpbx
+export PKG_CONFIG_PATH=/usr/local/lib/pkgconfig:/usr/local/lib/x86_64-linux-gnu/pkgconfig:$PKG_CONFIG_PATH
+./configure
+make menuselect.makeopts
+menuselect/menuselect --enable chan_sofia menuselect.makeopts
+menuselect/menuselect --enable codec_opus menuselect.makeopts
+make -j$(nproc)
+make install
+```
+
+Do not run `make samples` on a production server unless you intentionally want
+to overwrite existing configuration under `/etc/gabpbx`.
+
+Verify installed binaries and modules:
+
+```sh
+gabpbx -V
+find /usr/lib /usr/local/lib -path '*/gabpbx/modules/*' \( -name chan_sofia.so -o -name codec_opus.so \) -ls
+ldd /usr/lib/gabpbx/modules/chan_sofia.so | grep -E 'sofia|not found'
+ldd /usr/lib/gabpbx/modules/codec_opus.so | grep -E 'opus|not found'
+```
+
+Expected successful checks include:
+
+```text
+GABpbx 1.1.1 (chan_sofia)
+libsofia-sip-ua.so.0 => /usr/local/lib/libsofia-sip-ua.so.0
+libopus.so.0 => /lib/x86_64-linux-gnu/libopus.so.0
+```
+
 ## Required Source File: default.exports
 
 `default.exports` is required by module link rules when GNU ld version scripts
@@ -238,4 +333,60 @@ pkg-config --libs opus
 *CLI> module show like opus
 *CLI> sip show settings
 *CLI> sip show peers
+```
+
+## Debian 13 systemd Service
+
+GABPBX can run under a native systemd unit on Debian 13. Install this file as
+`/etc/systemd/system/gabpbx.service`:
+
+```ini
+[Unit]
+Description=GABPBX PBX
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/var/lib/gabpbx
+RuntimeDirectory=gabpbx
+RuntimeDirectoryMode=0755
+ExecStart=/usr/sbin/gabpbx -f
+ExecReload=/usr/sbin/gabpbx -rx 'core reload'
+ExecStop=/usr/sbin/gabpbx -rx 'core stop now'
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+LimitNOFILE=65536
+LimitCORE=infinity
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Enable and start it:
+
+```sh
+systemd-analyze verify /etc/systemd/system/gabpbx.service
+systemctl daemon-reload
+systemctl enable gabpbx
+systemctl start gabpbx
+systemctl status gabpbx
+```
+
+Useful service checks:
+
+```sh
+systemctl is-enabled gabpbx
+systemctl is-active gabpbx
+gabpbx -rx 'core show version'
+journalctl -u gabpbx -n 40 --no-pager
+```
+
+Module loading is still controlled by GABPBX configuration. For `chan_sofia`,
+make sure `modules.conf` does not load `chan_sip.so` at the same time:
+
+```ini
+noload => chan_sip.so
+load => chan_sofia.so
 ```
