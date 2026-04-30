@@ -10,6 +10,7 @@
 - [[Dialplan-Functions]]
 - [[Codecs-and-Formats]]
 - [[Realtime-and-Resources]]
+- [[PostgreSQL-Realtime-Cache]]
 - [[CDR-CEL]]
 - [[PBX-and-Bridges]]
 - [[Operations]]

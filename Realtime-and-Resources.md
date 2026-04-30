@@ -36,7 +36,7 @@ sipregs
 ## PostgreSQL Cache
 
 `res_config_pgsql` includes cache support and UDP cache invalidation behavior.
-The sample config documents:
+The sample config and detailed wiki page document:
 
 - `[general]` database connection.
 - `[cache]` item and byte limits.
@@ -48,6 +48,12 @@ Read:
 
 ```text
 configs/res_pgsql.conf.sample
+```
+
+Detailed setup:
+
+```text
+[[PostgreSQL-Realtime-Cache]]
 ```
 
 ## RTP, SRTP And Media Resources
