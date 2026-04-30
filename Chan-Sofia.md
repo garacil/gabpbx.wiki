@@ -349,11 +349,102 @@ wssbindaddr=0.0.0.0
 wssbindport=7443
 ```
 
+### TCP And TLS Listener Configuration
+
+`chan_sofia` uses Sofia-SIP transport binding directly:
+
+- `bindaddr` and `bindport` build the primary `sip:` listener.
+- Sofia-SIP opens SIP UDP and SIP TCP on that `sip:` listener.
+- `tlsbindaddr` and `tlsbindport` build the separate `sips:` TLS listener.
+- `tlscertfile` points to a directory, not a single certificate file.
+
+Current `chan_sofia` configuration intentionally does not use the old
+`chan_sip` keys `tcpenable` and `tcpbindaddr`. Do not rely on those keys for
+`chan_sofia` unless the source parser is extended to read them.
+
+Example with SIP TCP on port `60000` and SIP TLS on port `60001`:
+
+```ini
+[general]
+bindaddr=0.0.0.0
+bindport=60000
+
+tlsbindaddr=0.0.0.0
+tlsbindport=60001
+tlscertfile=/etc/gabpbx/keys
+```
+
+Because the primary `sip:` listener opens both UDP and TCP, this example also
+opens UDP on `60000`. If a deployment needs UDP and TCP on different ports,
+that is a code feature request, not only a configuration change.
+
+Peers can then select the desired signaling transport:
+
+```ini
+[phone-tcp]
+type=peer
+host=dynamic
+transport=tcp
+
+[phone-tls]
+type=peer
+host=dynamic
+transport=tls
+```
+
 TLS expects:
 
 ```text
 agent.pem
 cafile.pem
+```
+
+For a test system, create a self-signed certificate like this:
+
+```sh
+install -d -m 750 /etc/gabpbx/keys
+openssl req -x509 -newkey rsa:2048 -sha256 -days 3650 -nodes \
+  -subj "/CN=pbx.example.net" \
+  -addext "subjectAltName=DNS:pbx.example.net,IP:203.0.113.10" \
+  -keyout /etc/gabpbx/keys/agent.key \
+  -out /etc/gabpbx/keys/agent.crt
+cat /etc/gabpbx/keys/agent.crt /etc/gabpbx/keys/agent.key > /etc/gabpbx/keys/agent.pem
+cp /etc/gabpbx/keys/agent.crt /etc/gabpbx/keys/cafile.pem
+chmod 600 /etc/gabpbx/keys/agent.key
+chmod 640 /etc/gabpbx/keys/agent.pem /etc/gabpbx/keys/cafile.pem /etc/gabpbx/keys/agent.crt
+```
+
+For production, replace the self-signed certificate with a certificate signed
+by a trusted CA and keep the private key readable only by the GABPBX runtime
+user.
+
+After changing listener ports, restart GABPBX. A Sofia listener port change is
+not a safe reload-only operation.
+
+Verify runtime settings:
+
+```text
+*CLI> sip show settings
+```
+
+Expected fields for the example above:
+
+```text
+Bind Address:           0.0.0.0
+Bind Port:              60000
+TLS Bind Port:          60001
+```
+
+Verify operating-system sockets:
+
+```sh
+ss -lntup | grep -E ':(60000|60001)'
+```
+
+Verify the TLS handshake:
+
+```sh
+openssl s_client -connect 127.0.0.1:60001 -servername pbx.example.net -brief </dev/null
 ```
 
 WSS support reuses TLS material and includes helper behavior for expected WSS
