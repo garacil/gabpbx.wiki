@@ -471,7 +471,7 @@ Core options:
 
 ```ini
 host=dynamic
-maxcontacts=6
+max_contacts=6
 minexpiry=60
 maxexpiry=3600
 defaultexpiry=120
@@ -481,7 +481,17 @@ Behavior:
 
 - `REGISTER` can create or update peer contact entries.
 - Multiple contacts can be stored for the same peer.
-- `maxcontacts` limits how many active contacts a peer may use.
+- `max_contacts` limits how many active contacts a peer may use (range
+  `1..6`). Matching `chan_sip` behaviour, when the cap is reached and a new
+  Contact URI arrives, the contact with the earliest expiry (LRU by
+  `expires`) is evicted and the new one is linked. The phone keeps a valid
+  registration; the stale row is dropped. The event is logged as
+  `Sofia: peer '<name>' at max_contacts=N — evicting oldest contact <uri>`.
+  This is the chan_sip parity path; older builds returned 403 on the
+  rejected REGISTER which broke phones that rotate source ports between
+  REGISTERs.
+- A REGISTER from the same Contact URI as an existing entry refreshes the
+  `expires` value in place (no eviction needed).
 - Requested expiry below `minexpiry` can be rejected with `423 Interval Too
   Brief`.
 - Requested expiry above `maxexpiry` can be capped.
@@ -618,6 +628,25 @@ Behavior:
 - `comedia` supports learning RTP source addresses from received media.
 - `directmedia=no` keeps RTP anchored through GABPBX.
 
+NAT-aware in-dialog and SDP routing (chan_sip parity):
+
+- Inbound INVITE matching falls back to a source-IP search of `peers` when
+  the From-username does not name a configured peer. This lets `host=<ip>`
+  trunks be identified by their SBC source address even when the carrier
+  uses the dialled number as the From-user. Without this fallback the
+  default-deny `alwaysauthreject` path emits a 401 the trunk cannot answer.
+- The SDP `c=` host on incoming responses is replaced with `peer->src_addr`
+  for peers with `nat=force_rport` or `comedia` when the advertised host is
+  a private LAN address. RTP is then sent to the public NAT-mapped source
+  the phone actually registered from instead of the unroutable LAN address
+  many NAT'd UAs leak in their SDP.
+- The outbound INVITE handle disables sofia-sip's auto-ACK for NAT'd peers
+  and emits a manual `ACK` pinned to `peer->src_addr` via `NUTAG_PROXY`.
+  Without this override the 2xx-ACK would route to the LAN address in the
+  200 OK `Contact:` URI and never arrive, leaving the phone to retransmit
+  200 OK until the dialog dies. The same NUTAG_PROXY override is applied
+  to in-dialog `BYE` and `REFER`.
+
 DNS manager integration:
 
 - Hostname-based peers can use async DNS tracking.
@@ -715,6 +744,32 @@ Behavior:
 - `allowtransfer=no` rejects REFER with policy response.
 - AMI `TransferRejected` can report rejected transfer attempts.
 - AMI `ReferProgress` reports transfer progress notifications.
+
+Blind-transfer dialog teardown (chan_sip parity):
+
+- After the terminal `NOTIFY 200 OK` is delivered to the transferer, RFC 5589
+  §6.1 expects the transferer's UA to send `BYE` to release its own dialog.
+  `chan_sofia` does not race the UA with its own `nua_bye`; doing so would
+  cause sofia-sip to drop the pending terminal NOTIFY and leave the UA stuck
+  with a connected-but-silent dialog. The transferer-side pvt is marked
+  `defer_bye`, the channel is detached, and the SIP dialog stays alive
+  waiting for the UA-initiated BYE.
+- A safety-net timer (32 s, mirroring chan_sip `DEFAULT_TRANS_TIMEOUT`)
+  fires `nua_bye` itself if the transferer's UA never BYEs. This bounds the
+  leak window for misbehaving UAs without disturbing well-behaved ones.
+- The failure path (no bridged channel found at REFER time) still queues an
+  immediate hangup; only the success path defers.
+
+Early-media on outbound legs (chan_sip parity):
+
+- When the dialplan signals `AST_CONTROL_PROGRESS` (carrier sends 183 with
+  SDP) and `prematuremedia=no`, `chan_sofia` forwards `183 Session Progress`
+  with an SDP body that answers the inbound INVITE offer. This is the
+  chan_sip behaviour. The body lets RFC 3262 100rel-capable UAs (which
+  trigger reliable provisional responses on the outbound leg) settle
+  offer/answer at the early-media stage; without SDP the offer would stay
+  pending and a spurious empty `200 OK` to the INVITE would fire after the
+  UA's PRACK.
 
 Recommendation:
 
