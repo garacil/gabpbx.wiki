@@ -322,7 +322,7 @@ Primary implemented call flows:
 
 ## Transport Support
 
-Supported peer transports:
+Supported transports on the listener side:
 
 ```text
 udp
@@ -331,6 +331,41 @@ tls
 ws
 wss
 ```
+
+### Where transport is controlled
+
+`chan_sofia` does **not** gate per-peer inbound transport. The per-peer
+`transport=` directive is accepted at config-parse and realtime-load time
+purely for `chan_sip` drop-in template compatibility — it is read but not
+applied. Operators upgrading from `chan_sip` can leave existing
+`transport=udp`, `transport=udp,tcp`, or empty `transport=` rows in place
+without behavioural change and without log noise on cache rebuilds.
+
+Two layers actually determine which transport a SIP message uses:
+
+1. **Per-listener bindings** at `[general]` — `bindport`, `tcpbindaddr`,
+   `tlsbindaddr`, `wsbindaddr`, `wssbindaddr` and their `*_enabled` flags.
+   These define which sockets the server opens and accepts on. Configure
+   only the listeners the deployment needs.
+2. **Per-Contact at REGISTER-time** — the inbound `Contact:` URL scheme
+   (`sip:` / `sips:` / `;transport=tls` parameter) carries the transport
+   the registering UA wants you to use for outbound messages to it.
+   `chan_sofia` stores the per-contact transport derived from the URL and
+   uses it when routing back to that contact.
+
+If a deployment wants transport-based security (e.g. "this peer must use
+TLS"), the supported model is:
+
+- Run a dedicated TLS-only listener on its own bindport.
+- Put the peer's `host=<ip>` or `permit/deny` ACL on the IP address that
+  reaches that listener.
+- Optionally combine with `lockuseragent` + `lockuseragent_prefixes` to
+  pin the device family.
+
+This mirrors the FreeSWITCH model (profile-level listener + `cidr=` user
+attribute + `tls-only` at profile level) and replaces the `chan_sip`
+per-peer `transport=` allowlist, which ran after socket-accept + parse +
+peer-lookup and provided no real attack-surface reduction.
 
 Listener options include:
 
