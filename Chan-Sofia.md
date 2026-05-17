@@ -485,11 +485,18 @@ Behavior:
   `1..6`). Matching `chan_sip` behaviour, when the cap is reached and a new
   Contact URI arrives, the contact with the earliest expiry (LRU by
   `expires`) is evicted and the new one is linked. The phone keeps a valid
-  registration; the stale row is dropped. The event is logged as
-  `Sofia: peer '<name>' at max_contacts=N — evicting oldest contact <uri>`.
-  This is the chan_sip parity path; older builds returned 403 on the
-  rejected REGISTER which broke phones that rotate source ports between
-  REGISTERs.
+  registration; the stale row is dropped. This is the chan_sip parity path;
+  older builds returned 403 on the rejected REGISTER which broke phones that
+  rotate source ports between REGISTERs.
+- The per-eviction trace `Sofia: peer '<name>' at max_contacts=N — evicting
+  oldest contact <uri>` is gated behind `sip set debug`; production runs
+  silent. Turn it on with `sip set debug on` (global) or `sip set debug peer
+  <name>` (scoped to a single peer) when investigating REGISTER churn.
+- The per-REGISTER summary "`Registered SIP …` / `Unregistered SIP …` /
+  `contact moved …`" lines are gated by `VERBOSITY_ATLEAST(6)`; default
+  verbose levels stay quiet. Bump the level with `core set verbose 6` to
+  surface them. AMI `PeerStatus` events fire on a separate path and remain
+  available regardless of these display gates.
 - A REGISTER from the same Contact URI as an existing entry refreshes the
   `expires` value in place (no eviction needed).
 - Requested expiry below `minexpiry` can be rejected with `423 Interval Too
