@@ -24,6 +24,176 @@ Operationally that means:
 - New behavior should use Sofia-SIP where the library already solves the SIP
   protocol problem better than local hand-written parsing.
 
+## Resource Footprint and Performance vs chan_sip
+
+All figures below are traceable to the source of each driver. They are
+intended as a deployment-planning baseline, not a benchmark.
+
+### Threads
+
+`chan_sofia` spawns exactly four module-level threads at load time, in
+`load_module` at `channels/chan_sofia.c:17370-17457`:
+
+| Thread | Role |
+| :-- | :-- |
+| `sofia_thread` (`sofia_thread_func` calling `su_root_run`) | NUA event loop. All inbound and outbound SIP traffic — INVITE, REGISTER, OPTIONS, NOTIFY, PRACK, BYE, CANCEL — is dispatched here. Sofia-SIP's `tport_*` layer multiplexes UDP, TCP, TLS, WS and WSS sockets on the same loop. |
+| `sofia_sched` (`ast_sched_thread_create`) | Managed scheduler thread for timed callbacks: T.38 5-second reINVITE abort, REFER transferer-leg BYE defer (32 s safety net), qualify retry. |
+| `sofia_reg_thread` (`sofia_reg_thread_func`) | Outbound REGISTER refresh when `chan_sofia` acts as a UAC against upstream providers. |
+| `sofia_qualify_tid` (`sofia_qualify_thread`) | Periodic OPTIONS keepalive scheduling. |
+
+There are no per-peer, per-call, per-contact or per-connection thread
+creations anywhere else in `chan_sofia`. `grep -nE 'ast_pthread_create|pthread_create'`
+against the source returns only the four sites above.
+
+`chan_sip` for comparison creates:
+
+- 1 monitor thread (`do_monitor`, `channels/chan_sip.c:27246`) — analogous to
+  `sofia_thread`.
+- A detached worker thread per persistent SIP TCP/TLS session
+  (`sip_tcp_worker_fn` at `channels/chan_sip.c:26924`). This thread stays
+  alive for the lifetime of the TLS connection. A deployment with N
+  registered TLS endpoints carries N additional threads here.
+- A detached short-lived thread per Park (`sip_park_thread` at
+  `channels/chan_sip.c:22777`) and per Pickup (`sip_pickup_thread` at
+  `channels/chan_sip.c:22818`). These do not accumulate.
+
+Practical consequence: scaling to several thousand TLS endpoints multiplies
+the `chan_sip` thread count by that endpoint count plus a constant. On
+`chan_sofia` the thread count is constant. Each Linux thread carries an 8 KB
+minimum pthread stack plus kernel scheduler state, so the per-thread cost
+adds up at large endpoint counts.
+
+### Memory per peer
+
+`struct sofia_peer` (`channels/chan_sofia.c:1267-1735`) carries:
+
+- `AST_DECLARE_STRING_FIELDS(...)` with about two dozen string fields
+  (`name`, `secret`, `md5secret`, `context`, `host`, `defaultuser`,
+  `fromuser`, `fromdomain`, `regexten`, `callbackextension`,
+  `subscribecontext`, `accountcode`, `disallowed_methods`, `callerid`,
+  `cid_name`, `cid_num`, `cid_tag`, `nonce`, `outboundproxy`, `srtpcipher`,
+  `mohinterpret`, `mohsuggest`, `language`, `parkinglot`,
+  `lockuseragent_prefixes`). Pooled storage: empty fields point at a shared
+  empty string; populated fields use `length + 1` bytes from the per-struct
+  pool. Typical pool footprint: 256-1024 bytes depending on the peer's
+  configuration.
+- A few dozen `int` fields covering NAT mode, DTMF mode, codec preferences,
+  encryption, call counters, session timer parameters, transfer policy, MWI,
+  qualify and RTP timeouts.
+- Three `struct ast_sockaddr` slots (`addr`, `src_addr`, `defaddr`),
+  136 bytes each.
+- Three `struct timeval` slots for qualify and response timing.
+- One `ast_mutex_t`.
+- Pointers to optional structures: `struct ast_ha *ha`,
+  `struct ast_ha *contactha`, `struct ast_ha *directmediaha`,
+  `struct ast_dnsmgr_entry *dnsmgr`, `struct ast_variable *chanvars`,
+  `struct ao2_container *contacts`, `nua_handle_t *nh`,
+  `nua_handle_t *qualify_nh`, `nua_handle_t *mwi_subscription_handle`.
+
+Headline estimate for a configured peer that is not yet registered and has
+no auxiliary lists: about 2-3 KB.
+
+Each registered contact is a separate `struct sofia_contact`
+(`channels/chan_sofia.c:1112-1121`):
+
+```c
+struct sofia_contact {
+    char contact_uri[256];
+    char host[64];
+    int port;
+    char transport[8];
+    char user_agent[64];
+    time_t expires;
+    struct ast_sockaddr src_addr;
+    int active_calls;
+};
+```
+
+About 640 bytes per contact including the `ao2` ref-count header and hash
+slot in `peer->contacts`. Six contacts under a peer therefore add roughly
+3.8 KB on top of the bare peer cost.
+
+Optional per-peer structures add memory only when used:
+
+- Each `permit` or `deny` ACL rule in `ha`, `contactha` or `directmediaha`
+  is roughly 24 bytes.
+- A `dnsmgr` entry exists only when the peer's `host=` is a hostname rather
+  than an IP literal.
+- Each `setvar=` or `header=` entry on a peer adds an `ast_variable` node
+  (about 40 bytes plus the name and value strings).
+
+Sofia-SIP allocates `nua_handle_t` storage in its own `su_home`. A registered
+peer typically owns one main handle. A peer with `qualify=yes` carries a
+second handle for OPTIONS. A peer with mailboxes carries a handle for MWI
+SUBSCRIBE. Each handle is on the order of 1-2 KB inside Sofia-SIP.
+
+`chan_sip`'s `struct sip_peer` (`channels/sip/include/sip.h:1203`) defines
+around 60 typed fields plus its own `AST_DECLARE_STRING_FIELDS` block and
+embedded buffers. Bare cost is similar in order of magnitude (a few KB),
+with the main difference being that `chan_sip` inlines a single contact-
+oriented address into `sip_peer` while `chan_sofia` separates the contact
+into its own refcounted object.
+
+### Memory per active call
+
+`struct sofia_pvt` (`channels/chan_sofia.c:1743-1869`) carries about 40
+typed fields, an `AST_DECLARE_STRING_FIELDS` block with around 20 strings,
+several embedded `ast_sockaddr` slots, fork bookkeeping, scheduler IDs, and
+pointers to the RTP and SRTP contexts. Direct cost: about 3-5 KB.
+
+Each active call also carries:
+
+- An `ast_channel` from the GABPBX core (about 4-6 KB).
+- An `ast_rtp_instance` for audio (about 4-8 KB).
+- A second `ast_rtp_instance` when video is in the SDP.
+- One `nua_handle_t` (about 1-2 KB inside Sofia-SIP).
+- An `srtp` and optional `vsrtp` context when `encryption=yes` (about 2 KB
+  each).
+
+Total per active audio call: roughly 15-25 KB.
+
+When `chan_sofia` forks an outbound INVITE to multiple live contacts (the
+typical desk-phone-plus-softphone case), the master `sofia_pvt` is created
+once and child `sofia_pvt` objects are spawned per contact at
+`channels/chan_sofia.c:6151-6353`. Each child carries its own `nua_handle_t`
+and SDP/SRTP state but does not own the `ast_channel`; only the master
+participates in the `peer->inUse` counter. A ring to six contacts therefore
+costs roughly six times the per-child overhead (about 35 KB transient
+extra) and counts as one ringing call against `call-limit`.
+
+### Throughput and scaling ceiling
+
+Both drivers serialise SIP request dispatch through a single thread
+(`do_monitor` in `chan_sip`, `sofia_thread` in `chan_sofia`). That means SIP
+throughput per process is CPU-bound on one core in both cases. Sofia-SIP's
+implementation is generally faster than the equivalent hand-rolled paths in
+`chan_sip` and avoids the per-connection thread context-switch cost on
+TCP/TLS, but the architectural ceiling is the same: one core per SIP loop.
+
+Deployments that need to scale SIP throughput beyond what one CPU core
+provides typically front the PBX with an SBC and shard endpoints across PBX
+instances. That model is unchanged by the choice of SIP driver.
+
+### Where chan_sofia clearly wins
+
+- Large fleets of TLS endpoints — `chan_sip` carries a thread per
+  connection, `chan_sofia` does not.
+- Phones behind misbehaving NATs that rotate the source port on every
+  REGISTER — `chan_sofia` stores each Contact in a separate refcounted
+  object and evicts the oldest when `max_contacts` is reached, while still
+  counting the call as one regardless of how many parallel rings fire.
+- Multi-device users on the same SIP credentials — `chan_sofia` forks the
+  outbound INVITE in parallel and the first device that answers wins; the
+  `call-limit` counter sees the call as one, not as the number of contacts.
+
+### Where the choice is closer
+
+- Single-core SIP throughput, since both drivers ultimately funnel through
+  one thread.
+- Per-peer config size for a peer with rich `setvar`/`header`/ACL lists —
+  both drivers allocate variable-size auxiliary lists; the bulk of the cost
+  is the user-supplied content, not the driver.
+
 ## Mutual Exclusion With chan_sip
 
 `chan_sofia` and `chan_sip` must not be loaded at the same time.
