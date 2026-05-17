@@ -581,6 +581,61 @@ force_invite_auth=no
 
 Security defaults should favor not revealing whether an account exists.
 
+### Lock User-Agent (Per-Peer Hardening)
+
+`chan_sofia` carries `chan_sip`'s `lockuseragent` flag and adds an optional
+prefix-list mode that addresses the cases the strict anchor cannot serve.
+
+Two operating modes, selected by whether `lockuseragent_prefixes` is empty:
+
+| `lockuseragent` | `lockuseragent_prefixes` | Behaviour                                                                                                                                                          |
+| :-------------- | :----------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no` (default)  | any value                | No gate. Default.                                                                                                                                                  |
+| `yes`           | empty                    | Strict-anchor mode (`chan_sip` parity). First successful REGISTER captures the `User-Agent:` header; subsequent REGISTERs with a different UA are silently rejected. |
+| `yes`           | non-empty                | Prefix-list mode. Capture is bypassed. A REGISTER passes when its `User-Agent:` header starts (case-insensitive) with ANY listed prefix.                            |
+
+Configuration:
+
+```ini
+[peer-with-two-devices]
+type=peer
+host=dynamic
+secret=...
+lockuseragent=yes
+lockuseragent_prefixes=Yealink SIP-T,Grandstream GRP,MicroSIP/
+```
+
+Properties:
+
+- Comma-separated, case-insensitive prefix match.
+- The list is the storage; tokenisation/trim/match happens at REGISTER-time, so
+  edits via `module reload chan_sofia.so` (config-file) or realtime UPDATE +
+  `sip prune realtime peer <name>` take effect on the very next REGISTER with
+  no restart.
+- On rejection the existing silent 401 challenge fires (the attacker cannot
+  distinguish UA-mismatch from bad-secret), accompanied by an AMI
+  `LockUserAgentReject` event with `MatchPolicy: prefix-list` and the
+  configured `Prefixes:` payload (strict-anchor mode emits `MatchPolicy:
+  strict-anchor` and an empty `Prefixes:` field).
+- Setting `lockuseragent=no` disables the gate regardless of the prefix list;
+  the master switch remains the same.
+
+Use cases:
+
+- One subscriber with two devices on the same SIP credentials (desk phone +
+  softphone) — list both UA prefixes.
+- Vendor-family lockdowns (any Yealink T-series, any Grandstream GRP-series).
+- Stricter than IP allowlists when SIP credentials are exposed but the UA
+  string of the legitimate device is known and not trivially spoofable in the
+  field.
+
+Display surface:
+
+- `sip show peer <name>` shows `Lock user-agent`, `Locked UA` (strict mode
+  only, once captured), and `UA prefixes` (prefix mode only, when set).
+- AMI `SIPshowpeer` emits `Lockuseragent`, `LockedUserAgent`, and
+  `LockUserAgentPrefixes` fields.
+
 ## Blacklist
 
 `chan_sofia` includes a local SIP blacklist for repeated bad registration or
@@ -929,6 +984,11 @@ InsecureInviteBypass
 SessionTimerRefresh
 T38FaxNegotiation
 ```
+
+`LockUserAgentReject` carries `Peer`, `MatchPolicy` (`strict-anchor` or
+`prefix-list`), `LockedUserAgent`, `Prefixes`, `AttemptedUserAgent`,
+`RemoteAddr`, and `ChannelType`. The empty `Prefixes` field signals
+strict-anchor mode; a non-empty value reproduces the configured allowlist.
 
 Use AMI events for monitoring registration, transfer behavior, authentication
 failures, call limits, DNS changes and session timer refreshes.
