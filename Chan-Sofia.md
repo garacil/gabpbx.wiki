@@ -997,6 +997,18 @@ T38FaxNegotiation
 `RemoteAddr`, and `ChannelType`. The empty `Prefixes` field signals
 strict-anchor mode; a non-empty value reproduces the configured allowlist.
 
+`InsecureInviteBypass` carries `Peer`, `RemoteAddr`, and `ChannelType` and is
+the auditable surface for the `insecure=invite` auth-bypass path used by
+IP-validated SBC trunks and PSTN-DDI peers. The companion per-call verbose
+trace (`Sofia: INVITE auth bypassed per insecure=invite for peer '<name>'
+from <addr>`) is gated behind `sip set debug` so production runs silent;
+surface it on demand with `sip set debug on`, scope to a peer with `sip set
+debug peer <name>`, or to a source IP with `sip set debug ip <addr>`. The
+companion `LOG_NOTICE` for the rare `force_invite_auth=yes` override case
+(where global auth policy overrules a per-peer `insecure=invite`) is left at
+default log level — that's a security-relevant configuration transition that
+operators should see without enabling debug.
+
 Use AMI events for monitoring registration, transfer behavior, authentication
 failures, call limits, DNS changes and session timer refreshes.
 
