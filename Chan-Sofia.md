@@ -1278,13 +1278,28 @@ Memory hygiene on reload:
   both nua_handles synchronously before `ao2_unlink`. The sweep
   callback runs on `sofia_thread` (invoked by the reload worker which
   is itself dispatched there), so `nua_handle_destroy`'s same-thread-
-  as-create constraint is satisfied without a dispatch. Closing the
-  handles also detaches sofia-sip's `hmagic` backpointer to the peer
-  struct, so no inbound event can deliver into `sofia_event_callback`
-  and dereference a freed peer. The peer destructor carries defensive
-  dispatch branches for both handles to catch orphan paths (e.g.
-  realtime cache rebuild via `sip prune realtime peer <name>` while
-  a register/qualify is in flight).
+  as-create constraint is satisfied without a dispatch. The peer
+  destructor carries defensive dispatch branches for both handles to
+  catch orphan paths (e.g. realtime cache rebuild via `sip prune
+  realtime peer <name>` while a register/qualify is in flight).
+- **`nh->hmagic` use-after-free protection**: every peer-bound
+  `nua_handle_destroy` is preceded by `nua_handle_bind(nh, NULL)`.
+  Sofia-sip's `nua_handle_bind` is synchronous and thread-safe (it
+  just updates a field in the handle struct), and detaches the
+  backpointer from the peer immediately. Without this, the destructor
+  path — which dispatches the destroy into `sofia_thread`
+  asynchronously — would leave a real UAF window: the destructor
+  finishes, the peer struct is freed, and only THEN does the
+  dispatched destroy execute. Between those two moments sofia-sip
+  could deliver an inbound event (REGISTER response, OPTIONS qualify
+  response, MWI NOTIFY ack, ...) into `sofia_event_callback` for the
+  still-alive handle, and the callback would dereference
+  `nh->hmagic`, which still points at the now-freed peer. By
+  clearing `hmagic` before the dispatch, any event arriving in the
+  window reads `NULL` and is handled by the existing `if (hmagic)`
+  gates in `sofia_event_callback`. The sweep path is already race-
+  free (synchronous destroy on `sofia_thread`), but the bind-NULL
+  idiom is applied there too as belt-and-braces.
 - **Realtime peer cache (`sippeers` family)**: `sofia_find_peer` now
   holds `ao2_lock(peers)` across the cache iteration AND the realtime
   fallback (`sofia_find_peer_realtime`), so two concurrent cache-miss
