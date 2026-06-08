@@ -855,11 +855,19 @@ authentication behavior.
 
 Current behavior:
 
-- Default table size: 1024 entries.
+- Default table size: 1024 entries (`sofia_blacklist_max`).
 - Default lock threshold: 5 failures.
 - Data structure: `ao2_container`.
 - Locked IPs are silently dropped.
 - No SIP error response is sent to locked IPs.
+- When the table is full, the entry with the oldest `last_seen` is evicted
+  (LRU) to make room for the new offender. The previous "FULL → reject"
+  behaviour let an attacker rotating IPs past the cap escape blacklisting
+  entirely; LRU eviction keeps the defence working under sustained attack
+  at the cost of forgetting the least-recently-seen offender. A
+  `NOTICE`-level log entry is written on every eviction so the operator
+  can size `sofia_blacklist_max` appropriately if the eviction rate is
+  high.
 
 CLI:
 
