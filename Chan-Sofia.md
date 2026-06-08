@@ -1184,6 +1184,58 @@ sip reload
 `module reload chan_sofia.so` and to the `reload` hook in the module
 registry. Active SIP dialogs and RTP streams are not paused.
 
+The reload is **executed on the Sofia-SIP NUA event thread itself**
+(`sofia_thread`) via the same `sofia_dispatch_to_root_thread` IPC that
+`SIPqualifypeer` and `SIPnotify` use. Because the single consumer of
+`sofia_cfg`, the peers container and per-peer state is now blocked
+inside the reload worker for the duration of the critical section,
+there is no concurrent reader and no need for a global config lock.
+The previous "run on the caller's thread" model carried real
+use-after-free races on `sofia_cfg.localha` / `sofia_cfg.contact_ha`
+and `peer->chanvars` under concurrent SIP traffic; those races are
+eliminated by the dispatch model.
+
+Reload behaviour:
+
+- **Serialised against itself**: a module-level mutex
+  (`sofia_reload_lock`) makes a second concurrent reload return
+  `another reload is in progress` instead of racing with the first.
+- **Bounded by a 30-second timeout**: if `sofia_thread` is busy with a
+  long-running handler the reload waits up to 30 seconds and then
+  returns `reload timed out after 30000 ms (sofia_thread busy)`. The
+  worker still completes its work safely on the next idle window
+  (refcounted request struct, no use-after-free on the timed-out
+  caller).
+- **Listener-config changes are refused**, not silently accepted. The
+  following fields are baked into the SIP listener at module load and
+  cannot be changed by a reload:
+
+  ```text
+  bindaddr, bindport, tlsbindaddr, tlsbindport, tlscertfile,
+  wsbindaddr, wsbindport, wssbindaddr, wssbindport, timert1, timerb
+  ```
+
+  Editing any of these and running `sip reload` returns
+  `listener config changed (<key1>,<key2>,...) — `systemctl restart
+  gabpbx` required` and leaves the live `sofia_cfg` and the running
+  NUA listener untouched. Apply listener changes by editing the file
+  and running `systemctl restart gabpbx`.
+- **Mark-and-sweep removes peers no longer in `sofia.conf`**. Every
+  peer is marked at reload start; surviving peers are unmarked as
+  they are re-parsed; remaining marked (non-realtime) peers are
+  unlinked from the directory and their dialplan hint extension is
+  removed. Realtime peers are exempt because their lifecycle is
+  per-lookup, driven by `sofia_find_peer_realtime`, independent of
+  `sofia.conf`. A removed peer produces `Sofia: peer '<name>' removed
+  by reload sweep (no longer present in sofia.conf)` at `LOG_NOTICE`
+  level so the operator sees what was dropped.
+
+`module reload chan_sofia.so` routes through the same code path and
+surfaces the same errors to `LOG_WARNING` (so they are visible in
+`/var/log/gabpbx/messages`) and to the module manager's return code
+(non-zero on failure, which AMI `ModuleLoad` propagates back to the
+caller).
+
 Realtime cache:
 
 ```text
