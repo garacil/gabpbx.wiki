@@ -1043,6 +1043,42 @@ Recommendation:
 - Keep transfers open for trusted internal phones.
 - Disable REFER on untrusted external trunks unless required.
 
+## Orphan 2xx After Non-2xx Final (RFC 3261 §13.2.2.4 / RFC 6026)
+
+Some forking proxies in the field violate RFC 3261 §16.7 by relaying a
+non-2xx final response (typically `486 Busy Here`) and *then* a `200 OK`
+on the same INVITE transaction. The UAC has already torn the call down
+when it sees the `486`; the late `200 OK` would otherwise be silently
+dropped, leaving the answering UA retransmitting its `200 OK` for `64*T1`
+(~32 s) with a stuck media leg and a later `BYE` answered `481 Call/
+Transaction Does Not Exist`.
+
+`chan_sofia` recognises this case and emits `ACK` followed by `BYE` per
+RFC 3261 §13.2.2.4 (a UAC MUST ACK every 2xx and, if it no longer wants
+the dialog, MUST send a BYE). The flag that drives the recognition is set
+in the non-2xx final paths of the outbound INVITE response handler so the
+late 2xx is correctly classified when it arrives.
+
+What you will see when the case fires:
+
+```text
+NOTICE  Sofia: orphan 200 OK on terminated INVITE <call-id>: ACK + BYE per RFC 3261 13.2.2.4
+```
+
+The `LOG_NOTICE` is visible at default log level so the path is auditable
+without enabling debug. The same fix is applied to `chan_sip` for parity,
+where the equivalent log line is:
+
+```text
+NOTICE  Got 2xx (200) on already-terminated INVITE <call-id>: ACK + BYE per RFC 3261 13.2.2.4
+```
+
+The fix addresses the UAC-side hygiene gap only. The root cause of a
+lost call in this scenario — the proxy emitting two final responses on
+one transaction — must be fixed at the proxy. This handler stops the
+~32 s retransmit storm, clears the ghost media leg on the answering UA,
+and prevents the trailing `481` from the orphan `BYE`.
+
 ## Call Limits
 
 Options:
@@ -1135,6 +1171,18 @@ sip set debug off
 sip set debug peer <name>
 sip set debug ip <addr>
 ```
+
+Reload:
+
+```text
+sip reload
+```
+
+`sip reload` is a `chan_sip`-parity alias that re-reads
+`/etc/gabpbx/sofia.conf` and applies changes to peers, trunks and
+`[general]` settings without restarting GABPBX. It is equivalent to
+`module reload chan_sofia.so` and to the `reload` hook in the module
+registry. Active SIP dialogs and RTP streams are not paused.
 
 Realtime cache:
 
