@@ -1261,11 +1261,43 @@ Memory hygiene on reload:
   and reloading actually removes the entry — a stale entry would
   otherwise be a security regression (deleted domain still accepted
   as local for inbound INVITE / SUBSCRIBE).
+- **`register =>` lines in `[general]`**: parsed via find-or-alloc so
+  re-parsing the same `register =>` user on every reload reuses the
+  existing peer struct instead of stacking duplicate structs under
+  the same name in the peers container (which has `hash_fn=NULL` and
+  does not natively refuse duplicates by name).
+- **Realtime peer cache (`sippeers` family)**: `sofia_find_peer` now
+  holds `ao2_lock(peers)` across the cache iteration AND the realtime
+  fallback (`sofia_find_peer_realtime`), so two concurrent cache-miss
+  lookups for the same name cannot both build and link duplicate
+  peers. The lock is held through the realtime DB query (which is
+  brief for the typical sippeers schema); cache hits do not invoke
+  the realtime path so concurrency on hot peers is unaffected. The
+  alternative (optimistic build outside the lock + post-lock
+  duplicate check) was rejected: by the time the duplicate check
+  runs, the loser thread has already registered a dialplan hint, an
+  `ast_dnsmgr_entry` with a peer ao2 ref-bump, and possibly appended
+  a `dynamic_exclude_static` entry to `sofia_cfg.contact_ha` — none
+  of which can be cleanly unwound.
+
+The `sipregs` overlay (when `extconfig.conf` wires a separate
+`sipregs` family) must carry ONLY registration-state columns
+(`ipaddr`, `port`, `regseconds`, `fullcontact`, ...). Never
+`permit/deny`, never `contactpermit/contactdeny`, never `directmedia-
+permit/directmediadeny`, never `setvar=`, never `header=`. Those
+columns belong in `sippeers` exclusively. The second
+`sofia_apply_peer_variables` call (sipregs overlay) APPENDS those
+particular fields onto chains already populated by the sippeers
+parse, so putting them in sipregs leaks across cache rebuilds.
+Schema-design responsibility; not enforced in code.
 
 On a 1000-reload stress test on an idle PBX the resident set size
 grows by ~312 bytes per reload, a constant attributable to gabpbx-core
 `ast_config_load` metadata churn and not to the chan_sofia per-reload
-paths.
+paths. A 200-reload stress test exercising `register =>` + a peer
+with `regexten` + `subscribecontext` + `permit/deny` ends with
+exactly one hint entry, exactly one register-line peer struct, and
+exactly two ACL rules on the test peer.
 
 Realtime cache:
 
