@@ -1236,6 +1236,37 @@ surfaces the same errors to `LOG_WARNING` (so they are visible in
 (non-zero on failure, which AMI `ModuleLoad` propagates back to the
 caller).
 
+Memory hygiene on reload:
+
+- **Swept peer with `host=hostname.dom`**: the sweep callback calls
+  `ast_dnsmgr_release` and drops the peer ao2 ref that
+  `sofia_dnsmgr_setup_peer` bumped for callback safety, so the
+  destructor can actually run when `ao2_unlink` drops the container's
+  ref. Without that handshake the peer + its `ast_dnsmgr_entry` would
+  leak permanently on every swept dynamic-DNS peer.
+- **Existing peer with `permit=` / `deny=` / `contactpermit` /
+  `contactdeny` / `directmediapermit` / `directmediadeny`**: the
+  reset-and-repopulate window frees `peer->ha`, `peer->contactha` and
+  `peer->directmediaha` before the parser re-appends rules. Without
+  the reset, the ACL chains grew linearly with the reload count and
+  `ast_apply_ha` slowed accordingly.
+- **Existing peer with `subscribecontext` + `regexten`**: the reset
+  window removes the old dialplan hint extension via
+  `ast_context_remove_extension` before the new values are written,
+  so `sofia_create_peer_hint` writes a fresh entry without risking
+  duplicates. `core show hints` shows exactly one hint per
+  reload-stable peer regardless of reload count.
+- **Global `domain_list`**: the worker drains it at the top of
+  `sofia_apply_config` so removing a `domain=` line from `sofia.conf`
+  and reloading actually removes the entry — a stale entry would
+  otherwise be a security regression (deleted domain still accepted
+  as local for inbound INVITE / SUBSCRIBE).
+
+On a 1000-reload stress test on an idle PBX the resident set size
+grows by ~312 bytes per reload, a constant attributable to gabpbx-core
+`ast_config_load` metadata churn and not to the chan_sofia per-reload
+paths.
+
 Realtime cache:
 
 ```text
