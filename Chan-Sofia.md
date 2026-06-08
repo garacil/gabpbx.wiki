@@ -1266,6 +1266,25 @@ Memory hygiene on reload:
   existing peer struct instead of stacking duplicate structs under
   the same name in the peers container (which has `hash_fn=NULL` and
   does not natively refuse duplicates by name).
+- **Existing peer with `mailbox=`**: the reset-and-repopulate window
+  drains `peer->mailboxes` (synchronous unsubscribe of each
+  `ast_event_subscribe` handle, then free the struct) before the
+  parser re-populates it. Without this drain, `sofia_peer_parse_
+  mailboxes` would AST_LIST_INSERT_TAIL fresh mailbox structs on top
+  of the existing ones every reload, leaking memory and event
+  subscriptions per cycle.
+- **Swept peer with active outbound REGISTER (`peer->nh`) or pending
+  qualify OPTIONS (`peer->qualify_nh`)**: the sweep callback destroys
+  both nua_handles synchronously before `ao2_unlink`. The sweep
+  callback runs on `sofia_thread` (invoked by the reload worker which
+  is itself dispatched there), so `nua_handle_destroy`'s same-thread-
+  as-create constraint is satisfied without a dispatch. Closing the
+  handles also detaches sofia-sip's `hmagic` backpointer to the peer
+  struct, so no inbound event can deliver into `sofia_event_callback`
+  and dereference a freed peer. The peer destructor carries defensive
+  dispatch branches for both handles to catch orphan paths (e.g.
+  realtime cache rebuild via `sip prune realtime peer <name>` while
+  a register/qualify is in flight).
 - **Realtime peer cache (`sippeers` family)**: `sofia_find_peer` now
   holds `ao2_lock(peers)` across the cache iteration AND the realtime
   fallback (`sofia_find_peer_realtime`), so two concurrent cache-miss
