@@ -219,6 +219,44 @@ load => chan_sofia.so
 Restart GABPBX after changing the active SIP driver. Do not rely on a simple
 module reload when switching between `chan_sip` and `chan_sofia`.
 
+## Concurrency and Reliability
+
+`chan_sofia` runs all SIP signalling on a single Sofia-SIP event-loop thread.
+That thread owns the mutable peer and dialog state, and configuration reload is
+dispatched onto the same thread, so signalling and reload never run at the same
+time. Every other thread — dialplan, CLI, AMI, bridge/RTP, the scheduler, and
+the registration and qualify helpers — only reads that state, and does so under
+a lock.
+
+The lock order is hard and never inverted:
+
+```
+channel-lock -> pvt-lock -> peer-family (the peer ao2 lock and the peer mutex)
+```
+
+The model is written down as a single authoritative block at the top of
+`channels/chan_sofia.c`; every inline lock note in the file is an instance of
+it. The rules that keep the driver safe under load:
+
+- Freeable peer data (string fields, ACL lists, channel variables) read off the
+  SIP thread is copied under the peer lock before use, because a configuration
+  reload can free and rebuild it. The two global ACL lists, `localnet` and the
+  contact ACL, have dedicated read-write locks for the same reason — so
+  `sip reload` is safe while calls are active.
+- An in-dialog request or response carries its dialog as the handle context, but
+  a hangup on the channel thread can free that dialog at the same moment. The
+  dispatcher revalidates the dialog and holds a reference for the whole handler,
+  so the re-INVITE, REFER, INFO, ACK, MESSAGE, BYE and CANCEL handlers can never
+  dereference a freed dialog.
+- A lock is never held across a blocking or channel-locking call (the SIP stack,
+  DNS, music-on-hold, channel-variable application). Such values are copied
+  first, the lock is released, then the call is made.
+
+These paths are verified with a repeatable stress procedure: a SIP call flood
+together with a `sip reload` loop, run under a thread-debug (`DEBUG_THREADS`)
+build so held locks and lock order can be inspected with `core show locks`. The
+current driver passes that load with no crash, deadlock or memory error.
+
 ## Source Map
 
 Important files:

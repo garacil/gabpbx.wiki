@@ -6,6 +6,11 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
+The first tagged release is **GABPBX 1.0**, which marks `chan_sofia` as a
+production-ready drop-in replacement for `chan_sip`. See the [[Chan-Sofia]] page
+(its *Concurrency and Reliability* section) for the locking model and the
+reliability baseline.
+
 ## First Chapter
 
 - [[Chan-Sofia]] - the Sofia-SIP based SIP channel driver and `chan_sip`
