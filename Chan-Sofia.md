@@ -174,6 +174,44 @@ Deployments that need to scale SIP throughput beyond what one CPU core
 provides typically front the PBX with an SBC and shard endpoints across PBX
 instances. That model is unchanged by the choice of SIP driver.
 
+### Keeping the single thread fast: O(1) state and bounded offload
+
+The single-thread ceiling above is exactly why the per-event cost on that thread
+matters. `chan_sofia` keeps that cost low the way Kamailio keeps its location and
+dialog stores fast — O(1) data structures — and is beginning to take blocking work
+off the thread the way Kamailio (asynchronous usrloc/workers) and FreeSWITCH
+(thread pools) do.
+
+**O(1) peer and dialog lookups.** Peers and active dialogs are held in real hash
+tables with proper hash functions, so a deployment with thousands of registered
+peers and a high call rate never degrades the per-event cost to a linear scan. The
+bucket caps are sized for a load factor below 1 well into tens of thousands of
+peers and high concurrent-dialog volume (`channels/chan_sofia.c`):
+
+```c
+#define MAX_PEER_BUCKETS   65521   /* ~2^16 prime: ~50k peers at load factor < 1 */
+#define MAX_DIALOG_BUCKETS 32749   /* ~2^15 prime: concurrent-dialog headroom   */
+```
+
+Primes give an even bucket distribution; the extra memory is a few hundred KB.
+
+**Bounded REGISTER offload pool (`register_pool`, default OFF).** The one place a
+slow back end can stall the whole signaling thread is the realtime-database write
+that follows each REGISTER: under a registration storm against a slow database,
+every queued INVITE and OPTIONS waits behind those writes. With `register_pool=yes`
+the realtime-DB writes for REGISTER are handed to a small fixed pool of worker
+lanes keyed by AOR — per-AOR ordering is preserved while the signaling thread
+returns immediately. The pool is bounded (fixed lane count and a fixed in-flight
+cap, so it cannot grow without limit under load), ships behind a kill-switch that
+is **OFF by default** (behavior is byte-for-byte the legacy inline path until you
+enable it), and is reversible at runtime with `sofia reload`.
+
+This is Phase 1 — it offloads only the database write, and it ships "dark" so the
+win can be measured on a real deployment before it is trusted. The direction is a
+signaling thread that never blocks on the database, which is what lets Kamailio and
+FreeSWITCH absorb carrier-scale registration churn; later phases move more of the
+REGISTER path onto the bounded pool as the Phase 1 numbers justify it.
+
 ### Where chan_sofia clearly wins
 
 - Large fleets of TLS endpoints — `chan_sip` carries a thread per
