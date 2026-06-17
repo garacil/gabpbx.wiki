@@ -1254,14 +1254,58 @@ mailbox=100@default
 
 Current behavior:
 
-- Message-summary MWI SUBSCRIBE is handled.
-- `allowsubscribe=no` rejects SUBSCRIBE by policy.
-- `subscribecontext` is parsed, stored and displayed for compatibility.
-- Full general SUBSCRIBE-to-dialplan dispatch is roadmap work.
+- `message-summary` (MWI) SUBSCRIBE is handled.
+- `presence` / `dialog` / `dialog-info` (BLF) SUBSCRIBE is handled — see
+  *Presence and BLF* below.
+- `allowsubscribe=no` rejects SUBSCRIBE by policy (global if no peer allows it,
+  or per-peer).
+- `subscribecontext` selects which dialplan-hint context a watcher may subscribe
+  to (presence/BLF).
+- Unknown event packages are accepted with `202` (no NOTIFY).
 
 AMI:
 
 - `SubscribeRejected`
+- `SofiaPresenceState`
+
+## Presence and BLF
+
+chan_sofia serves inbound presence/BLF subscriptions so busy-lamp-field keys and
+presence indicators track an extension's state — a `chan_sip` drop-in.
+
+A watcher sends a `SUBSCRIBE` with `Event: dialog` (BLF) or `Event: presence` for
+a watched extension. chan_sofia registers a dialplan **hint watcher** for that
+extension (so `core show hints` counts the watcher), accepts the subscription
+with `202 Accepted`, and pushes a `NOTIFY` whenever the watched extension's state
+changes:
+
+- `Event: dialog` → `application/dialog-info+xml` (`<state>` =
+  `terminated`/`early`/`confirmed` for idle/ringing/in-use).
+- `Event: presence` → `application/pidf+xml` or `application/xpidf+xml`, chosen
+  by the inbound `Accept` header (xpidf for older / Polycom-style endpoints).
+
+Requirements and behavior:
+
+- The watched extension must have a dialplan **hint**, e.g.
+  `exten => 211,hint,SIP/211`. With no hint the SUBSCRIBE is answered `404`.
+- The hint is looked up in `subscribecontext` (else the peer's context, else
+  `default`).
+- `allowsubscribe` gates whether subscriptions are accepted (global + per-peer).
+- The driver provides a device-state callback for `SIP/<peer>`, so a hint over
+  `SIP/<peer>` reflects offline (unregistered / unreachable), call-limit busy,
+  and on-hold; in-call (in-use/ringing) is derived from the active channel.
+  Registration and qualify transitions trigger a hint re-evaluation so watchers
+  are notified when an endpoint comes online or goes offline.
+- `Subscription-State` is sent on every NOTIFY (`active;expires=N`, and
+  `terminated;reason=timeout` on teardown), per RFC 6665.
+- Subscriptions are torn down on an explicit unsubscribe (`Expires: 0`), on a
+  re-SUBSCRIBE that replaces a prior one, and — for endpoints that simply vanish
+  — by a periodic expiry sweep that removes subscriptions past their granted
+  `Expires`.
+
+Each pushed NOTIFY also emits an AMI `SofiaPresenceState` event (watcher, watched
+extension, previous→new state, dialog state, body format, version) for
+monitoring — useful for diagnosing BLF/presence in the field.
 
 ## Fax And T.38
 
