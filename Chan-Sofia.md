@@ -797,6 +797,24 @@ registerattempts=0
 `registertimeout` is the application-level retry interval for outbound
 registration. It is not the same as a SIP transaction timeout.
 
+### Registration Outcome Logging
+
+Every REGISTER attempt is logged at `NOTICE` with the account, the source IP and
+the `User-Agent`, so the registering handset can be identified from the log alone:
+
+```text
+Sofia REGISTER OK: user='1001' ip=203.0.113.7:5060 useragent='Example SIP Phone 2.1'
+Sofia REGISTER REJECT (unknown peer): user='9999' ip=203.0.113.7:41020 useragent='probe-tool/1.0'
+```
+
+- **Failures always log** — `REJECT` with the reason: `unknown peer`, `ACL`,
+  `auth`, `interval too brief`, `user-agent lock`, or `max contacts`.
+- **Successes log only on a state change** — a new registration, an unregister,
+  or a contact add / remove / move — not on every keepalive refresh, so a fleet of
+  phones re-registering each minute does not flood the log.
+- The line is `NOTICE` (not a `sip set debug` or verbose trace), so it appears at
+  default log levels, and is independent of the AMI `PeerStatus` event.
+
 ## Realtime
 
 The primary realtime family is:
@@ -855,6 +873,8 @@ Implemented behavior:
 - nonce TTL
 - stale nonce challenge
 - nonce-count replay protection
+- configurable algorithm offer (`auth_algorithms`, see below)
+- anti-downgrade verification (only an offered algorithm is accepted)
 - `alwaysauthreject` to avoid username enumeration
 - AMI `AuthFailure` event on authentication failure paths
 
@@ -862,12 +882,39 @@ Relevant options:
 
 ```ini
 realm=gabpbx
+auth_algorithms=md5
 alwaysauthreject=yes
 nonce_ttl_seconds=3600
 force_invite_auth=no
 ```
 
 Security defaults should favor not revealing whether an account exists.
+
+### Digest Algorithm Offer (`auth_algorithms`)
+
+`chan_sofia` builds the `WWW-Authenticate` challenge itself, so the algorithm(s)
+it advertises are operator-selectable in `[general]`. This is a **global** switch:
+the same offer is made to every peer — there is no per-peer override.
+
+| `auth_algorithms` | Challenge advertises                         |
+| :---------------- | :------------------------------------------- |
+| `both`            | `MD5` and `SHA-256` (MD5 listed first)       |
+| `md5`             | `MD5` only                                   |
+| `sha256`          | `SHA-256` only (RFC 7616; refuses MD5)       |
+
+Verification is **anti-downgrade**: the server accepts only an algorithm it
+actually offered. A client that answers with an un-advertised algorithm — or that
+omits `algorithm=` (which implies MD5) when MD5 was not offered — is rejected with
+`400 Bad Request`. A `sha256`-only deployment therefore cannot be coerced back to
+MD5.
+
+The built-in default is `both`, but the shipped `sofia.conf` sets `md5`, because
+`chan_sip` only ever challenges with MD5 — `md5` is the drop-in-compatible choice
+and maximises handset interoperability. Set `both` or `sha256` to opt into SHA-256.
+
+> A peer configured with `md5secret` (a pre-hashed MD5 credential) and no plaintext
+> `secret` can only authenticate with MD5; keep `auth_algorithms` at `md5` or `both`
+> for such peers.
 
 ### Lock User-Agent (Per-Peer Hardening)
 
