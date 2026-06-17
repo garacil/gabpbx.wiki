@@ -1293,6 +1293,15 @@ sip show inuse [all]
 sip show settings
 ```
 
+**Tab completion of peer names.** `sip show peer <TAB><TAB>` lists the
+peers currently held in RAM; typing a prefix first narrows the list by
+approximation (`sip show peer 2<TAB>` offers only the peers whose name
+starts with `2`). This is `chan_sip` parity. Completion iterates the
+peers container and matches the typed word case-insensitively by prefix,
+snapshotting each `peer->name` under `peer->lock` so it is safe against a
+concurrent `sip reload`. The same per-peer completion also drives
+`sip set debug peer <name>` and `sip prune realtime peer <name>`.
+
 Debug:
 
 ```text
