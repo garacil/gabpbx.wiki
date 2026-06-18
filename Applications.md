@@ -122,8 +122,6 @@ This page lists the application modules present in the current source tree.
 | Module | Purpose |
 | --- | --- |
 | `app_fastcall` | GAB FastCall application. |
-| `app_presencecontrol` | GAB presence control application. |
-| `app_entrance` | GAB entrance application. |
 | `app_bot9000` | GAB Bot9000 application. |
 | `app_osplookup` | Open Settlement Protocol applications. |
 | `app_jack` | JACK audio interface. |
