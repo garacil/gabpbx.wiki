@@ -1442,9 +1442,10 @@ Too Brief` is honoured, and the publication is removed at shutdown.
 
 The feature is **off** until `publish_server` is set. Initial sends are jittered
 and per-presentity sends are serialized, so a large fleet (thousands of peers)
-does not overwhelm the central server at startup. Changing any `publish_*` setting
-or a peer's `publish=yes` is **restart-required** (publications are reconciled at
-startup; a `sip reload` does not change the live set).
+does not overwhelm the central server at startup. A `sip reload` reconciles
+publications live — it adds peers that gained `publish=yes`, removes (with an
+Expires:0 unpublish) peers that dropped it, and rebuilds when the server/domain/
+expires settings change — so no restart is needed for PUBLISH config changes.
 
 ## Fax And T.38
 
