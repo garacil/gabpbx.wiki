@@ -1447,6 +1447,24 @@ publications live — it adds peers that gained `publish=yes`, removes (with an
 Expires:0 unpublish) peers that dropped it, and rebuilds when the server/domain/
 expires settings change — so no restart is needed for PUBLISH config changes.
 
+The published state is taken straight from gabpbx's native dialplan hints: each
+publication registers as an extension-state watcher (it appears as a watcher in
+`core show hints`), so the state it publishes always matches the hint — there is
+no parallel state system. Any hint works (`SIP/<peer>`, `Custom:`, mixed); when
+the hint changes, the publication re-publishes.
+
+`sip show publications` lists the live publications, showing the last published
+state vs the current hint state, whether an ETag is held, the refresh interval,
+the time to the next send, and the last result code:
+
+```text
+Peer        Presentity              LastState  Current  ETag  Expires  NextSend  Last  Target
+1001        sip:1001@example.com    Idle       InUse    yes   3600     3210s     200   sip:1001@example.com:60000
+```
+
+The PUBLISH configuration also appears in `sip show settings` (the auth password
+is shown as `<set>`, never printed).
+
 ## Fax And T.38
 
 The driver has fax and T.38 configuration/display support for migration from
