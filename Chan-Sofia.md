@@ -1405,6 +1405,47 @@ Each pushed NOTIFY also emits an AMI `SofiaPresenceState` event (watcher, watche
 extension, previous→new state, dialog state, body format, version) for
 monitoring — useful for diagnosing BLF/presence in the field.
 
+### Outbound PUBLISH (publish state to a central server)
+
+The watcher side above lets phones subscribe to *this* server. The **publish**
+side is the mirror image: chan_sofia can act as an Event Publication Agent (EPA)
+and **PUBLISH** an extension's dialog state *out* to a central presence server
+(an Event State Compositor, e.g. Kamailio's presence module). The central server
+then distributes state to watchers across a cluster or federation — so BLF works
+beyond a single PBX. `chan_sip` had no equivalent.
+
+For each peer with `publish=yes`, chan_sofia publishes the peer's hint state
+(`application/dialog-info+xml`, RFC 3903) to the configured server:
+
+```ini
+[general]
+publish_server  = sip:presence.example.com:60000   ; the central ESC (host:port)
+publish_domain  = example.com                       ; presentity domain (default: the server host)
+publish_expires = 3600                              ; refresh interval, seconds (min 30)
+;publish_username = pbxpublisher                    ; only if the ESC challenges the PUBLISH
+;publish_password = s3cr3t
+
+[1001]
+type=peer
+host=dynamic
+regexten=1001
+subscribecontext=blf
+publish=yes                                         ; publish this peer's hint state
+```
+
+The published presentity is `sip:<regexten>@<publish_domain>` and the state comes
+from the peer's `subscribecontext` dialplan hint, so a published peer needs a
+`regexten`, a `subscribecontext`, and a real hint. The full RFC 3903 lifecycle is
+handled: the initial PUBLISH stores the server's `SIP-ETag`, refreshes and
+state-changes carry `SIP-If-Match` with an incrementing version, `423 Interval
+Too Brief` is honoured, and the publication is removed at shutdown.
+
+The feature is **off** until `publish_server` is set. Initial sends are jittered
+and per-presentity sends are serialized, so a large fleet (thousands of peers)
+does not overwhelm the central server at startup. Changing any `publish_*` setting
+or a peer's `publish=yes` is **restart-required** (publications are reconciled at
+startup; a `sip reload` does not change the live set).
+
 ## Fax And T.38
 
 The driver has fax and T.38 configuration/display support for migration from
