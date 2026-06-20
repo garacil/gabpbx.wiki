@@ -678,6 +678,33 @@ Because the primary `sip:` listener opens both UDP and TCP, this example also
 opens UDP on `60000`. If a deployment needs UDP and TCP on different ports,
 that is a code feature request, not only a configuration change.
 
+### TLS Hardening
+
+The TLS listener accepts three optional hardening knobs. Each is off by default, so
+leaving it unset keeps Sofia-SIP's own default with no change in behaviour:
+
+```ini
+[general]
+tls_min_version  = 1.2                       ; minimum TLS version: 1.0, 1.1, 1.2 or 1.3
+tls_ciphers      = ECDHE+AESGCM:!aNULL:!MD5  ; OpenSSL cipher list
+tls_verify_depth = 3                         ; maximum peer certificate chain depth
+```
+
+- `tls_min_version` enables that version **and every higher one** (TLS 1.3 is always
+  available). For example `1.2` refuses TLS 1.0 and TLS 1.1 handshakes — an
+  `openssl s_client -tls1_1` attempt is rejected with a protocol-version alert.
+- `tls_ciphers` is passed verbatim to OpenSSL; the default is
+  `!eNULL:!aNULL:!EXP:!LOW:!MD5:ALL:@STRENGTH`.
+- `tls_verify_depth` bounds the certificate chain length (Sofia-SIP default is 2) and
+  pairs with `tlsverify`.
+
+These harden the **TLS listener only** — the WSS listener builds its own context (which
+already disables SSLv2, SSLv3 and TLS 1.0) and ignores these keys. Changing any of
+`tlsverify`, `tls_min_version`, `tls_ciphers` or `tls_verify_depth` requires
+`systemctl restart gabpbx`; a `sip reload` refuses the change with a
+"listener config changed" message because the TLS context is built when the listener is
+created.
+
 Peers can then select the desired signaling transport:
 
 ```ini
