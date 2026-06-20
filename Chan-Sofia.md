@@ -895,6 +895,39 @@ operates on in-RAM peers only; a realtime peer's database binding is left untouc
 (the peer simply re-registers, or prune it from realtime separately). Peer-name
 tab-completion is supported.
 
+### Instance advertisement on outbound REGISTER (`gruu`)
+
+When this server registers to an upstream registrar **as a client** (a
+`register =>` trunk: `host` set, `secret` set, not `host=dynamic`), `gruu=yes`
+adds a stable `+sip.instance` parameter to the outbound REGISTER Contact
+(RFC 5626 §4.1):
+
+```ini
+[mytrunk]
+type=peer
+host=registrar.example.com
+defaultuser=...
+secret=...
+gruu=yes
+```
+
+The REGISTER Contact then carries a stable instance URN:
+
+```text
+Contact: <sip:*@198.51.100.10:60000>;+sip.instance="<urn:uuid:eef0159c-cd0e-...>"
+```
+
+The URN is derived from this server's Entity ID and the peer name, so it is
+unique per peer and stable across restarts. A GRUU-capable registrar or a
+federation layer can then uniquely identify this UA instance — which matters
+because chan_sofia registers Contacts under a wildcard user, so the instance is
+the only stable discriminator.
+
+This is **instance advertisement only**: it adds the `+sip.instance` parameter and
+nothing else. It does not enable reg-id or the RFC 5626 outbound flow, sends no
+validation or keepalive `OPTIONS`, and does not yet consume a returned
+`pub-gruu` for use in call Contacts (a future phase). Default off; opt-in per peer.
+
 ## Realtime
 
 The primary realtime family is:
