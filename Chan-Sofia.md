@@ -832,6 +832,23 @@ sip.provider.com:5060         myuser            3590      Registered
 
 The same data is available to automation through the AMI `SofiaShowRegistry` action.
 
+### Forcing a Re-registration
+
+`sip unregister <peer>` force-expires a dynamic peer's inbound registration, so the
+phone has to register again:
+
+```text
+*CLI> sip unregister 1001
+Unregistered peer '1001'
+```
+
+It clears the peer's contact bindings, marks it unregistered and emits the
+`PeerStatus: Unregistered` AMI event and the device-state change (so any BLF lamp
+watching the peer updates immediately) — without sending anything to the phone. It
+operates on in-RAM peers only; a realtime peer's database binding is left untouched
+(the peer simply re-registers, or prune it from realtime separately). Peer-name
+tab-completion is supported.
+
 ## Realtime
 
 The primary realtime family is:
