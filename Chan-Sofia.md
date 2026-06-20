@@ -578,6 +578,25 @@ ws
 wss
 ```
 
+### Connection Keepalive
+
+For connection-oriented transports (TCP, TLS, WS, WSS) the OS socket is kept alive with
+`SO_KEEPALIVE` (about 30 seconds) by default — the same socket-level keepalive chan_sip
+set per session — so a TCP/TLS phone behind NAT keeps a live socket out of the box.
+
+For an application-level keepalive that *also* refreshes the NAT mapping, enable a periodic
+CRLF on idle connections:
+
+```ini
+tcp_keepalive = 30   ; seconds between CRLF keepalives on an idle connection (0 = off)
+tcp_pingpong  = 10   ; seconds to wait for a pong before closing a dead connection (0 = off)
+```
+
+`tcp_keepalive` sends a double-CRLF ping (RFC 5626 §3.5.1) on idle **TCP** connections; TLS
+and WS rely on the `SO_KEEPALIVE` socket option above. `tcp_pingpong` adds dead-connection
+detection and requires `tcp_keepalive` (it is ignored, with a warning, on its own). Both are
+off by default; changing either takes effect on the next `sip reload`.
+
 ### Where transport is controlled
 
 `chan_sofia` does **not** gate per-peer inbound transport. The per-peer
