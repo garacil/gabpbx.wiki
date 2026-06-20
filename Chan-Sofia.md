@@ -815,6 +815,23 @@ Sofia REGISTER REJECT (unknown peer): user='9999' ip=203.0.113.7:41020 useragent
 - The line is `NOTICE` (not a `sip set debug` or verbose trace), so it appears at
   default log levels, and is independent of the AMI `PeerStatus` event.
 
+### Monitoring Outbound Registrations
+
+`sip show registry` lists every outbound registration the PBX maintains (one per
+`register =>` line) and its live state:
+
+```text
+Host                          Username          Refresh   State
+sip.provider.com:5060         myuser            3590      Registered
+192.0.2.47:60000              test              0         Unregistered (3 attempts)
+```
+
+- **Refresh** — seconds until the next refresh (`0` when not registered).
+- **State** — `Registered` or `Unregistered`; the `(N attempts)` hint appears when an
+  upstream keeps rejecting the digest, which usually means the trunk `secret` is wrong.
+
+The same data is available to automation through the AMI `SofiaShowRegistry` action.
+
 ## Realtime
 
 The primary realtime family is:
@@ -889,6 +906,24 @@ force_invite_auth=no
 ```
 
 Security defaults should favor not revealing whether an account exists.
+
+### Outbound Authentication (Trunks)
+
+chan_sofia authenticates *its own* outbound requests to an upstream that challenges
+them — both the periodic REGISTER from a `register =>` line and every outbound INVITE
+placed through a peer trunk. When the provider answers `401 Unauthorized` or `407
+Proxy Authentication Required`, the driver computes the digest from the trunk peer's
+credentials and resends the request with an `Authorization` / `Proxy-Authorization`
+header, and the call or registration proceeds. A single response that carries both a
+`WWW-Authenticate` (registrar/endpoint) and a `Proxy-Authenticate` (proxy) challenge
+is answered in one step.
+
+The credentials are the trunk peer's `defaultuser`/`username` and `secret` (for a
+`register =>` directive, the `user:password` it carries). Use a **plaintext**
+`secret=`: a pre-hashed `md5secret=` cannot authenticate outbound because the
+cleartext password is required to compute the response — `md5secret` stays available
+for inbound authentication. Outbound attempts are bounded per request, so a wrong
+credential can never drive an endless challenge loop.
 
 ### Digest Algorithm Offer (`auth_algorithms`)
 
