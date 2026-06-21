@@ -318,6 +318,7 @@ channels/sofia/sofia_sdp.c            SDP offer/answer: parse, generate, hold, c
 channels/sofia/sofia_t38.c            T.38 fax negotiation state machine
 channels/sofia/sofia_presence.c       Presence / BLF SUBSCRIBE -> NOTIFY engine
 channels/sofia/sofia_publish.c        Outbound PUBLISH (RFC 3903) publisher
+channels/sofia/sofia_subscribe.c      Outbound MWI SUBSCRIBE (watcher) -> local MWI inject
 channels/sofia/sofia_ami.c            AMI manager actions (SIPpeers/SIPshowpeer/SIPshowregistry/...)
 channels/sofia/sofia_cli.c            CLI commands (sip show peers/settings/registry, set debug, ...)
 channels/sofia/sofia_blacklist.c      Failed-auth blacklist engine
@@ -1471,6 +1472,27 @@ Current behavior:
   to (presence/BLF).
 - Unknown event packages are accepted with `202` (no NOTIFY).
 
+### Outbound MWI watcher (`mwi_subscribe`)
+
+The options above are the *server* side — phones subscribe to this PBX. chan_sofia
+can also be the **watcher**: a per-peer
+
+```ini
+mwi_subscribe = 1234@default     ; <local-mailbox>[@context]
+```
+
+makes chan_sofia send a `SUBSCRIBE` for `Event: message-summary` to that trunk and
+inject the upstream's `Voice-Message: N/M` (RFC 3842 / RFC 6665) into the **local**
+MWI cache as `1234@default` — so local phones watching that mailbox light up from
+an **upstream** voicemail server. `chan_sip` had no equivalent.
+
+It starts after the trunk's REGISTER `200` (for `register=>` trunks) or at load
+(static-host peers), is refreshed by the stack on the `mwiexpiry` interval, honours
+`outboundproxy` (initial `Route`), and clears the lamp when the upstream terminates
+the subscription. A failed initial SUBSCRIBE (server momentarily unreachable) is
+retried with backoff; a terminal authentication failure is not retried — fix the
+secret and `sip reload`. This is distinct from the inbound `subscribemwi` setting.
+
 AMI:
 
 - `SubscribeRejected`
@@ -1532,6 +1554,7 @@ For each peer with `publish=yes`, chan_sofia publishes the peer's hint state
 publish_server  = sip:presence.example.com:60000   ; the central ESC (host:port)
 publish_domain  = example.com                       ; presentity domain (default: the server host)
 publish_expires = 3600                              ; refresh interval, seconds (min 30)
+publish_format  = dialog-info                       ; dialog-info (RFC 4235, default) or pidf (RFC 3863 presence)
 ;publish_username = pbxpublisher                    ; only if the ESC challenges the PUBLISH
 ;publish_password = s3cr3t
 
@@ -1541,6 +1564,7 @@ host=dynamic
 regexten=1001
 subscribecontext=blf
 publish=yes                                         ; publish this peer's hint state
+;publish_exten=1001                                 ; override which exten(s) to publish (default: regexten/name)
 ```
 
 The published presentity is `sip:<regexten>@<publish_domain>` and the state comes
@@ -1549,6 +1573,13 @@ from the peer's `subscribecontext` dialplan hint, so a published peer needs a
 handled: the initial PUBLISH stores the server's `SIP-ETag`, refreshes and
 state-changes carry `SIP-If-Match` with an incrementing version, `423 Interval
 Too Brief` is honoured, and the publication is removed at shutdown.
+
+The body format is selectable with `publish_format`: `dialog-info` (call state,
+`Event: dialog`, the default) or `pidf` (RFC 3863 presence — open/closed/busy,
+`Event: presence`, `application/pidf+xml`) for servers that key on a presence
+package. Changing it rebuilds the publications on reload. `publish_exten` overrides
+*which* extension(s) a peer publishes (same `ext1&ext2@ctx` grammar as `regexten`)
+when the published presentity should differ from the dialplan `regexten`.
 
 The feature is **off** until `publish_server` is set. Initial sends are jittered
 and per-presentity sends are serialized, so a large fleet (thousands of peers)
