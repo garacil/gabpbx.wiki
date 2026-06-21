@@ -1542,6 +1542,74 @@ Peer        Presentity              LastState  Current  ETag  Expires  NextSend 
 The PUBLISH configuration also appears in `sip show settings` (the auth password
 is shown as `<set>`, never printed).
 
+## SIP Instant Messaging (SIMPLE)
+
+`chan_sofia` carries SIP `MESSAGE` (RFC 3428, SIP SIMPLE) both in and out of a call.
+
+**In-call messages** always work: a `MESSAGE` received on an established call is queued
+to the channel as a text frame (so `SendText()` / `ReceiveText`-style flows behave as on
+`chan_sip`), and `SofiaSendMessage` on a live channel sends one in dialog.
+
+**Out-of-dialog messages** (standalone instant messages, not tied to a call) are
+**opt-in**: set `message_context` and an inbound out-of-dialog `MESSAGE` is routed to that
+dialplan context, with the messaged user as the extension. Without a `message_context`
+(neither per-peer nor `[general]`), an out-of-dialog `MESSAGE` is answered `405 Method Not
+Allowed`.
+
+```ini
+[general]
+message_context = sipmessages   ; default context for inbound out-of-dialog MESSAGE
+
+[1001]
+type = friend
+; message_context = sipmessages ; optional per-peer override
+```
+
+The launched dialplan extension can read these channel variables:
+
+```text
+SIPMESSAGE_FROM           From URI (sip:user@host)
+SIPMESSAGE_FROM_DISPLAY   From display-name
+SIPMESSAGE_TO             To URI
+SIPMESSAGE_RURI           Request-URI
+SIPMESSAGE_PEER           matched local peer name (empty for a guest sender)
+SIPMESSAGE_CONTENT_TYPE   message Content-Type
+SIPMESSAGE_BODY           message text
+```
+
+An unknown sender is accepted only when `allowguest=yes`; otherwise it gets `403`. A
+sender is matched to a peer by the From user-part. The accepted response is `202`, `404`
+if the extension does not exist, `405` if messaging is off.
+
+Example dialplan that logs and auto-replies:
+
+```ini
+[sipmessages]
+exten = _X.,1,NoOp(SIP message from ${SIPMESSAGE_FROM}: ${SIPMESSAGE_BODY})
+ same = n,SofiaSendMessage(${SIPMESSAGE_PEER},Got your message)
+ same = n,Hangup()
+```
+
+**Sending out of dialog** — from the dialplan or AMI:
+
+```ini
+; dialplan
+exten = _X.,1,SofiaSendMessage(1001,Hello from the PBX)
+exten = _X.,1,SofiaSendMessage(sip:1001@example.com,Hello,sip:pbx@example.com)
+```
+
+```text
+; AMI
+Action: SofiaMessageSend
+To: 1001
+From: sip:pbx@example.com
+Body: Hello from the PBX
+```
+
+`SofiaSendMessage(<peer-or-uri>,<body>[,<from>])` and the `SofiaMessageSend` AMI action
+take either a configured peer name (routed to its registered contact) or a `sip:`/`sips:`
+URI. The send is best-effort: the request is dispatched and the final response is logged.
+
 ## Fax And T.38
 
 The driver has fax and T.38 configuration/display support for migration from
