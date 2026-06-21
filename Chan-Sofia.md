@@ -1283,6 +1283,26 @@ Concepts:
 
 Use `trustrpid=yes` only for trusted upstream systems or SBCs.
 
+### Forced Diversion on Forwarded Calls (`forceddiversion`)
+
+When a call is forwarded out a trunk, some carriers validate the forwarded leg against
+the **diverting** party — a number they provision for that trunk — rather than the
+original caller. `forceddiversion` (per-peer) forces a trunk-owned DID as the diverting
+party in the outbound `Diversion` header (RFC 5806):
+
+```ini
+forceddiversion=<trunk-DID>   ; e.g. a DID the carrier provisions for this trunk
+```
+
+- The `Diversion` is emitted **only when the call carries a redirect indication** — set
+  `REDIRECTING(from-num)` or `REDIRECTING(reason)` in the dialplan before `Dial()`. A
+  plain, non-forwarded call never gets a `Diversion`.
+- It overrides only the **diverting** number, with privacy off. It does **not** touch the
+  caller identity: keep `CALLERID(num)` as the original caller and do not point
+  `fromuser=` at the DID, so the `From` still carries the real calling party.
+- Empty (default) keeps the legacy data-driven `Diversion` behavior.
+- Readable from the dialplan with `SIPPEER(<peer>,forceddiversion)`.
+
 ## Transfers
 
 REFER transfer support is controlled by:
