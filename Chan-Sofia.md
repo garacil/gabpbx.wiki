@@ -1333,6 +1333,39 @@ Blind-transfer dialog teardown (chan_sip parity):
 - The failure path (no bridged channel found at REFER time) still queues an
   immediate hangup; only the success path defers.
 
+### Originating transfers (outbound REFER)
+
+`chan_sofia` can also **originate** a SIP `REFER` to push a connected call away —
+the outbound half of transfer, used when the PBX (not the remote UA) decides to
+transfer. Two entry points, both routed through the same REFER engine:
+
+- **`SofiaTransfer(<refer-to>[,<replaces>])`** — a dialplan application. `<refer-to>`
+  is a configured peer name (routed to its registered contact), a `sip:`/`sips:`
+  URI, or a bare extension (resolved against the local domain). With no `<replaces>`
+  it is a **blind** transfer; with `<replaces>` (`"callid;to-tag=X;from-tag=Y"`) it is
+  an **attended** transfer — the Replaces is percent-encoded into the Refer-To so the
+  referee replaces an existing dialog.
+- **`Transfer(<dest>)`** — the standard blind-transfer app (requires `app_transfer`
+  loaded). chan_sofia now implements the channel `transfer` callback, so `ast_transfer`
+  / `Transfer()` / AMI blind transfer emit a SIP `REFER` on the call's dialog.
+
+```ini
+; blind: refer the caller to extension 200
+exten = _X.,1,SofiaTransfer(200)
+; blind to an explicit URI
+exten = _X.,1,SofiaTransfer(sip:agent@example.com)
+; attended: connect the caller to an existing dialog via Replaces
+exten = _X.,1,SofiaTransfer(sip:agent@example.com,abc123@host;to-tag=t1;from-tag=f1)
+```
+
+The REFER is sent on the Sofia event thread; the transfer result is fed back to the
+dialplan as the standard transfer outcome — the implicit refer subscription's final
+`NOTIFY` (`message/sipfrag`) maps a `2xx` to success and anything else (or a 30 s
+timeout, or a hangup) to failure, so `Transfer()` never blocks indefinitely. Only one
+outbound REFER is allowed in flight per dialog at a time. Outbound REFER is initiated
+by your own dialplan, so it is not gated by `allowtransfer` (that governs *inbound*
+REFER only).
+
 Early-media on outbound legs (chan_sip parity):
 
 - When the dialplan signals `AST_CONTROL_PROGRESS` (carrier sends 183 with
