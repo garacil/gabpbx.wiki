@@ -297,19 +297,43 @@ current driver passes that load with no crash, deadlock or memory error.
 
 ## Source Map
 
-Important files:
+`chan_sofia` is built as one loadable module (`chan_sofia.so`) from a driver core plus a set of
+cohesive subsystem modules under `channels/sofia/`. The build links `chan_sofia.o` together with
+every `channels/sofia/*.c` automatically (a wildcard rule in `channels/Makefile`), so a new module
+file is picked up without touching the build system.
+
+`channels/chan_sofia.c` is the **driver core**: the channel technology vtable (call/answer/hangup/
+indicate/read/write/bridge), module load/unload, the single `sofia_thread` bootstrap, the
+`sofia_event_callback` dispatcher (the handle-magic discriminator that keeps call dialogs, peers and
+subscriptions from being confused — the central safety seam), digest authentication, the call/dialog
+request handlers (INVITE/ACK/BYE/CANCEL/RE-INVITE/REFER/INFO/MESSAGE), inbound REGISTER processing,
+and the configuration and peer lifecycle. These share the per-call and per-peer state too closely to
+separate, so they stay together.
+
+The subsystems that form clean functional boundaries live in their own files:
 
 ```text
-channels/chan_sofia.c
-channels/sofia/sdp_crypto.c
-channels/sofia/srtp.c
-channels/sofia/include/sdp_crypto.h
-channels/sofia/include/srtp.h
+channels/chan_sofia.c                 Driver core (vtable, event dispatch, auth, call/register/config)
+channels/sofia/sofia_sdp.c            SDP offer/answer: parse, generate, hold, crypto attributes
+channels/sofia/sofia_t38.c            T.38 fax negotiation state machine
+channels/sofia/sofia_presence.c       Presence / BLF SUBSCRIBE -> NOTIFY engine
+channels/sofia/sofia_publish.c        Outbound PUBLISH (RFC 3903) publisher
+channels/sofia/sofia_ami.c            AMI manager actions (SIPpeers/SIPshowpeer/SIPshowregistry/...)
+channels/sofia/sofia_cli.c            CLI commands (sip show peers/settings/registry, set debug, ...)
+channels/sofia/sofia_blacklist.c      Failed-auth blacklist engine
+channels/sofia/sdp_crypto.c           SDP a=crypto (SDES) attribute handling
+channels/sofia/srtp.c                 SRTP key/policy lifecycle
+channels/sofia/include/                Per-module API headers + chan_sofia_internal.h (shared model)
 configs/sofia.conf.sample
 doc/realtime_sippeers.txt
 doc/realtime_sipregs.txt
 configs/res_pgsql.conf.sample
 ```
+
+`channels/sofia/include/chan_sofia_internal.h` holds the types and declarations shared across the
+driver core and the subsystem modules (the peer, per-call and configuration structs, the model
+constants and enums, and the cross-module function prototypes). Each module keeps its own internal
+state private and exposes only the narrow API the rest of the driver calls.
 
 Supporting subsystems used by `chan_sofia`:
 
