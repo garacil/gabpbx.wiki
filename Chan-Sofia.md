@@ -1909,6 +1909,41 @@ lines become SIP headers (`Event` and `Content` are special; a
 parsed exactly like `chan_sip` (`Content=>` lines join with CRLF, values are
 semicolon-unescaped). Both reuse the AMI `SIPqualifypeer` / `SIPnotify` cores.
 
+### SIP history (per-call diagnostic trace + analysis)
+
+A compact, chronological per-call trace of SIP signalling (Tx/Rx of requests and
+responses, dialog state, hangup) for after-the-fact debugging — `chan_sip` parity with
+practical additions. Off by default (zero overhead); enable with `recordhistory=yes`
+in `[general]` or at runtime:
+
+```text
+sip set history on                  ; record every call
+sip set history on <match>          ; record only calls whose source or destination
+                                    ;   contains the substring <match> (busy systems)
+sip set history off
+sip show history                    ; list the calls that have history (live + retained)
+sip show history <call-id>          ; dump one call's history (Call-ID prefix)
+sip show history <call-id> verbose  ; dump + an analysis block
+sip history clear                   ; discard the retained completed-call histories
+```
+
+Each call keeps a bounded ring of events (sequence, a millisecond delta from call
+start, and a first-line summary — never message bodies or `Authorization` headers).
+When a call ends its history is snapshotted into a small global ring so it stays
+inspectable **after hangup** (the main thing plain `chan_sip` history can't do).
+
+The `verbose` form adds a deterministic analysis: **Outcome** (answered / failed /
+not answered), **Reason** (the SIP reason phrase of the final pre-answer failure, or
+the real hangup cause for an answered call), a **Timeline** (post-dial delay, ring,
+talk time), the **negotiated codecs**, and **Warnings** — so a failed call reports,
+for example, `488 not acceptable here — no common codec offered`. It reasons only over
+recorded facts (no packet captures, no heuristics).
+
+The **capture filter** (`sip set history on <match>`) matches a case-insensitive
+substring against the call source (the `From` user / caller-id) and destination (the
+`To` user and the Request-URI user), so on a high-traffic system you can record just
+the calls for one number or account — e.g. `sip set history on 960800120`.
+
 **Tab completion of peer names.** `sip show peer <TAB><TAB>` lists the
 peers currently held in RAM; typing a prefix first narrows the list by
 approximation (`sip show peer 2<TAB>` offers only the peers whose name
