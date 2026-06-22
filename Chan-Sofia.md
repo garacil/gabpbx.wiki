@@ -847,6 +847,34 @@ enforces:
 - WebSocket subprotocol policy
 - Public HTTPS/WSS entrypoint
 
+### NAT external address (`externip` / `media_address`)
+
+For a PBX behind NAT, `externaddr` (a static public IP) or `externhost` (a DDNS name,
+re-resolved periodically) is advertised in SDP/Contact for peers outside the
+`localnet` ranges. `externip` is accepted as a `chan_sip`-compatible alias of
+`externaddr`:
+
+```ini
+[general]
+externip   = 203.0.113.1        ; chan_sip name; same as externaddr
+localnet   = 192.168.0.0/24
+```
+
+`media_address` advertises a **different** address in the SDP `c=`/`o=` lines (audio,
+video and T.38) than the one used for signalling — for multi-homed hosts where media
+must leave a different interface:
+
+```ini
+[general]
+media_address = 198.51.100.20
+```
+
+It is **advertise-only**: the RTP sockets still bind `bindaddr`; only the address
+offered to the far end changes. `media_address` wins over `externaddr`/`externip` (a
+deliberate operator override) while direct-media redirection still takes precedence.
+The value is validated as an IP (a port is stripped; IPv6 is emitted unbracketed in
+SDP); an invalid value is ignored with a warning.
+
 ## Registration
 
 `chan_sofia` supports dynamic peer registration with multi-contact storage.
