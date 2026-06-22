@@ -578,8 +578,19 @@ Sofia-SIP:
 - `INFO`
 - `PUBLISH`
 - `PRACK`
+- `UPDATE`
 
 Primary implemented call flows:
+
+- In-dialog `UPDATE` (RFC 3311): an inbound `UPDATE` on a confirmed dialog is
+  answered directly — a no-SDP `UPDATE` is a target-refresh (`200 OK` with no
+  body), and an `UPDATE` carrying an SDP offer is renegotiated like a re-INVITE
+  (validate-then-commit; `488` if unacceptable) with an SDP answer. The `200`
+  reflects the peer's session-timer policy (RFC 4028) and carries the GRUU
+  target-refresh Contact when `gruu` is enabled. Glare (an offer we already have
+  in flight) returns `491`, and an offer before the dialog is confirmed returns
+  `500` with `Retry-After`. `UPDATE` is advertised in `Allow`. Outbound `UPDATE`
+  (using it to send our own session-timer refresh) is a planned follow-up.
 
 - Dynamic endpoint registration.
 - Inbound calls from peers.
