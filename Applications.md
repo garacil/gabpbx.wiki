@@ -139,7 +139,6 @@ This page lists the application modules present in the current source tree.
 
 ## Notes
 
-Application behavior is documented by source comments, XML documentation and
-the generated admin guide under `doc/Asterisk-Admin-Guide/`. The source file is
-authoritative when old generated documentation differs from current GABPBX
-behavior.
+Application behavior is documented by source comments and the in-tree XML
+documentation (`core-en_US.xml` and the per-module `<application>` blocks). The
+source file is authoritative.
