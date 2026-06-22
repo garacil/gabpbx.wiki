@@ -984,6 +984,30 @@ on the peer also advertise `Supported: gruu` in their requests and responses. Se
 normal `sip:user@our-ip` Contact (an interop kill-switch). Default off; opt-in per
 peer.
 
+### Service-Route on outbound REGISTER (`service_route`)
+
+When this server registers to an upstream registrar (a `register =>` trunk) that
+returns a **`Service-Route`** header in the REGISTER `200 OK` (RFC 3608),
+`service_route=yes` ingests that route set and pre-loads it as a `Route` on
+outbound `INVITE`s through the peer, so calls traverse the registrar's service
+proxy chain (Kamailio-as-proxy / IMS-style deployments):
+
+```ini
+[mytrunk]
+type=peer
+host=registrar.example.com
+secret=...
+service_route=yes
+```
+
+The learned route is shown in `sip show peer` and is updated from the latest
+`200`, cleared when the registrar stops returning it or on de-registration. It is
+applied **after** any `outboundproxy` route (RFC 3608 §6.1 ordering), only while
+the trunk is registered. Scope: outbound `INVITE`s only — the registrar's domain;
+`PUBLISH`/`SUBSCRIBE` (which may target a different domain) are a documented
+follow-on. Default off; opt-in per peer (applying a Service-Route diverts outbound
+routing, so enable it only when your upstream uses it).
+
 ## Realtime
 
 The primary realtime family is:
