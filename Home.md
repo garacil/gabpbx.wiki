@@ -6,10 +6,27 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The first tagged release is **GABPBX 1.0**, which marks `chan_sofia` as a
-production-ready drop-in replacement for `chan_sip`. See the [[Chan-Sofia]] page
-(its *Concurrency and Reliability* section) for the locking model and the
-reliability baseline.
+The current release is **GABPBX 1.1.1**, which makes `chan_sofia` a broad,
+production-grade, drop-in replacement for `chan_sip` — and takes it well beyond.
+
+## The headline: `chan_sofia`
+
+A modern SIP channel driver built on the Sofia-SIP NUA stack. Drop-in for
+`chan_sip` (same `SIP` channel, `sip show …` CLI, `SIPpeers` AMI, `sippeers`
+realtime), with capabilities `chan_sip` never had:
+
+- **Registration:** SIP Outbound (RFC 5626), Path (RFC 3327), Service-Route
+  (RFC 3608), GRUU.
+- **Presence/voicemail:** outbound PUBLISH (RFC 3903), generic outbound
+  SUBSCRIBE, an outbound MWI watcher, solicited **and unsolicited** MWI.
+- **Signalling:** PRACK/100rel (RFC 3262), in-dialog UPDATE (RFC 3311), Q.850
+  Reason (RFC 3326), REFER transfer, out-of-dialog MESSAGE.
+- **Security:** mutual TLS, TLS hardening, SHA-256 digest auth.
+- **Diagnostics:** per-call SIP history with verbose call analysis, plus a richer
+  `sip …` CLI.
+
+Start at **[[Chan-Sofia]]** — see its *Beyond chan_sip* and *Concurrency and
+Reliability* sections.
 
 ## First Chapter
 

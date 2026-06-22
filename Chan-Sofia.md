@@ -9,6 +9,30 @@ The driver uses the Sofia-SIP NUA API for SIP stack handling and integrates
 that stack with the GABPBX channel, RTP, realtime, AMI, CLI, dialplan function,
 SRTP and bridging layers.
 
+## Beyond `chan_sip`
+
+`chan_sofia` is a drop-in replacement, but it is not limited to what `chan_sip`
+did — a real SIP stack underneath let it pick up modern SIP features that
+`chan_sip` never had. Highlights (each is documented in its own section below):
+
+- **Registration & routing:** SIP Outbound (RFC 5626), Path (RFC 3327),
+  Service-Route (RFC 3608) and GRUU — the registration extensions that make a
+  PBX work cleanly behind edge proxies and SBCs.
+- **Presence & voicemail:** outbound **PUBLISH (RFC 3903)** to a central presence
+  server, a **generic outbound SUBSCRIBE** for any event package, an **outbound
+  MWI SUBSCRIBE watcher**, and both **solicited and unsolicited MWI**.
+- **Call signalling:** reliable provisionals / PRACK (RFC 3262), in-dialog UPDATE
+  (RFC 3311), Q.850 Reason on BYE/CANCEL (RFC 3326), REFER transfer and
+  out-of-dialog SIP MESSAGE.
+- **Security:** mutual TLS (client-cert verification), TLS hardening, and digest
+  auth with SHA-256 alongside MD5.
+- **Diagnostics:** per-call **SIP history with a verbose call-analysis pass**
+  (outcome, failure reason, timeline, negotiated codecs) and a capture filter,
+  plus `sip notify`, `sip qualify peer`, `sip show channel` and
+  `sip show channelstats`.
+
+These are not on the `chan_sip` feature list — they are the reason to move.
+
 ## Design Goal
 
 The primary goal is simple: make `chan_sofia` a drop-in `chan_sip`
