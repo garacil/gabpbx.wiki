@@ -1062,6 +1062,35 @@ Default off because a few UACs advertise `Supported: 100rel` but mishandle a
 reliable `180`; the resulting PRACK timeout would fail the INVITE. Shown in
 `sip show peer`.
 
+
+### SIP Outbound on register=> trunks (`sip_outbound`, RFC 5626)
+
+When a peer registers **outbound** to an upstream registrar (a non-dynamic `host`
+plus a `secret`), `sip_outbound=yes` makes the REGISTER advertise
+`Supported: outbound, path` and carry a stable `+sip.instance` (a UUID URN derived
+from the server EID and peer name, persistent across restarts) plus `reg-id=1` on
+the Contact — so a SIP-Outbound-capable registrar/edge proxy maintains the
+client-initiated flow and routes inbound calls back over it (RFC 5626 §4.2.1):
+
+```ini
+[mytrunk]
+type=peer
+host=sip.example.com
+defaultuser=...
+secret=...
+sip_outbound=yes
+tcp_keepalive=30   ; if the trunk is TCP/TLS
+```
+
+This uses manual signalling, not the sofia-sip outbound engine (no STUN/OPTIONS
+probing). The keep-alive that holds the flow open is the connection-oriented CRLF
+ping — set `tcp_keepalive` (and `tcp_pingpong`) for TCP/TLS trunks; a warning is
+logged if the registrar confirms outbound (`Require: outbound` in the 200) but no
+keep-alive is configured or it is slower than the registrar's `Flow-Timer`. The
+runtime state (confirmed + Flow-Timer) is shown in `sip show peer`. Shares the
+`+sip.instance` with `gruu=yes`; default off (opt-in). UDP STUN keep-alive and
+multi-flow registration are a documented follow-on.
+
 ## Realtime
 
 The primary realtime family is:
