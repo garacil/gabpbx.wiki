@@ -1853,9 +1853,33 @@ Peer and channel inspection:
 sip show peers
 sip show peer <name>
 sip show channels
+sip show channel <call-id-prefix>
+sip show channelstats
 sip show inuse [all]
 sip show settings
 ```
+
+`sip show channel <call-id-prefix>` prints one channel in detail (peer, username,
+From, Request-URI, state, direction, audio/video RTP, SRTP, hold, T.38 and
+session-timer), matched by a Call-ID prefix. `sip show channelstats` prints a
+per-channel audio RTP table (tx/rx packets, tx/rx loss, jitter).
+
+On-demand qualify and NOTIFY (`chan_sip` parity):
+
+```text
+sip qualify peer <name> [load]
+sip notify <type> <peer> [<peer>...]
+```
+
+`sip qualify peer` sends an OPTIONS keep-alive to a peer immediately; the result is
+asynchronous (watch `sip show peers` or the `PeerStatus` AMI event). `load` is
+accepted for `chan_sip` compatibility (realtime peers load automatically).
+`sip notify` sends a named NOTIFY built from a `sip_notify.conf` section to one or
+more peers — for example `sip notify check-sync 100` to reboot a phone. The section's
+lines become SIP headers (`Event` and `Content` are special; a
+`Subscription-State: terminated` is added when the type omits one); the file is
+parsed exactly like `chan_sip` (`Content=>` lines join with CRLF, values are
+semicolon-unescaped). Both reuse the AMI `SIPqualifypeer` / `SIPnotify` cores.
 
 **Tab completion of peer names.** `sip show peer <TAB><TAB>` lists the
 peers currently held in RAM; typing a prefix first narrows the list by
