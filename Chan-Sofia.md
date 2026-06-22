@@ -2312,6 +2312,24 @@ Remove a test IP from blacklist:
 *CLI> sip blacklist delete 127.0.0.1
 ```
 
+### Reading the log: the `[caller|called]` prefix
+
+The main GABPBX log (`/var/log/gabpbx/messages` and the CLI console) prefixes
+each line with **`[caller|called]`** — the CDR caller-source and dialed
+destination — so you can follow who is calling whom without correlating channel
+names by hand. With `core set verbose 5` a call reads cleanly top to bottom:
+
+```text
+NOTICE  chan_sofia.c: Sofia REGISTER OK: user='alice' ip=203.0.113.10:5060 useragent='Example SIP Phone'
+VERBOSE [alice|1000] Executing [1000@internal:1] Dial("SIP/alice-00000003", "SIP/1000") in new stack
+VERBOSE [alice|1000] Called SIP/1000
+VERBOSE [alice|1000] SIP/1000-00000004 answered SIP/alice-00000003
+VERBOSE [alice|1000] Spawn extension (internal, 1000, 1) exited non-zero on 'SIP/alice-00000003'
+```
+
+The same `[caller|called]` prefix appears on Goto/Spawn/DTMF and application log
+lines, which makes grepping a busy log for one caller or one destination trivial.
+
 ## Troubleshooting
 
 Module does not load:
