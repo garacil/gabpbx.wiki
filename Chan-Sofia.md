@@ -1014,6 +1014,30 @@ the trunk is registered. Scope: outbound `INVITE`s only — the registrar's doma
 follow-on. Default off; opt-in per peer (applying a Service-Route diverts outbound
 routing, so enable it only when your upstream uses it).
 
+### Path on inbound REGISTER (`path`)
+
+When a dynamic peer registers **through** an edge proxy / SBC that inserts a
+**`Path`** header (RFC 3327), `path=yes` makes this server (as the registrar)
+accept and store that Path with the contact and pre-load it as a `Route` on the
+requests it sends back **to** that device — so they traverse the edge proxy to the
+NATed device:
+
+```ini
+[myphone]
+type=friend
+host=dynamic
+secret=...
+path=yes
+```
+
+The stored Path is shown per-contact in `sip show peer`, echoed in the REGISTER
+`200 OK`, and used as a `Route` on outbound `INVITE`s to the device (including each
+contact of a multi-contact peer). If a `Path` is present but the device did **not**
+advertise `Supported: path`, the REGISTER is rejected `420 Bad Extension` with
+`Unsupported: path` (RFC 3327 §5.3). Default off — accepting a Path is a trust
+decision (RFC 3327 §7). v1 applies the Path to `INVITE`s; `NOTIFY`/`OPTIONS`/
+`MESSAGE` are a documented follow-on.
+
 ## Realtime
 
 The primary realtime family is:
