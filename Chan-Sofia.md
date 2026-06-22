@@ -1653,6 +1653,24 @@ Current behavior:
   to (presence/BLF).
 - Unknown event packages are accepted with `202` (no NOTIFY).
 
+### MWI delivery mode (`subscribemwi`)
+
+A peer with a `mailbox=` reflects that voicemail box's state. `subscribemwi`
+(`chan_sip` parity, default **no**) chooses how:
+
+- **`subscribemwi=no` (default) — unsolicited.** The phone does *not* need to
+  SUBSCRIBE: a `message-summary` NOTIFY is pushed to its registered contact on each
+  successful REGISTER and whenever the mailbox count changes (RFC 3842,
+  `Subscription-State: active`).
+- **`subscribemwi=yes` — SUBSCRIBE-only.** MWI is delivered only on an active inbound
+  MWI subscription dialog; nothing is pushed unsolicited. Use this for phones that
+  subscribe for MWI themselves.
+
+A subscribing phone keeps receiving solicited NOTIFYs on its dialog and is *not* also
+pushed unsolicited (no double notification). The unsolicited NOTIFY is sent with
+`nua_method` rather than `nua_notify`, because this Sofia-SIP build rejects an
+out-of-dialog `nua_notify` locally; the same mechanism backs `sip notify`.
+
 ### Outbound MWI watcher (`mwi_subscribe`)
 
 The options above are the *server* side — phones subscribe to this PBX. chan_sofia
