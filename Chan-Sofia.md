@@ -740,9 +740,24 @@ tls_verify_depth = 3                         ; maximum peer certificate chain de
 - `tls_verify_depth` bounds the certificate chain length (Sofia-SIP default is 2) and
   pairs with `tlsverify`.
 
+Mutual TLS (mTLS) — verify the **client** certificate on the inbound listener:
+
+```ini
+[general]
+tlsverify        = yes   ; verify the server cert on OUTBOUND TLS connections
+tlsverifyclient  = yes   ; verify the client cert on the INBOUND TLS listener (mTLS)
+```
+
+- `tlsverify` (outbound) and `tlsverifyclient` (inbound) are combined into one
+  verification policy: set both to require certificates in **both** directions.
+- With `tlsverifyclient = yes`, a client that does not present a certificate trusted by
+  the CA material in `tlscertfile` fails the TLS handshake before any SIP is processed.
+- Per-subject pinning (an allowlist of accepted certificate subjects) is a planned
+  follow-up.
+
 These harden the **TLS listener only** — the WSS listener builds its own context (which
 already disables SSLv2, SSLv3 and TLS 1.0) and ignores these keys. Changing any of
-`tlsverify`, `tls_min_version`, `tls_ciphers` or `tls_verify_depth` requires
+`tlsverify`, `tlsverifyclient`, `tls_min_version`, `tls_ciphers` or `tls_verify_depth` requires
 `systemctl restart gabpbx`; a `sip reload` refuses the change with a
 "listener config changed" message because the TLS context is built when the listener is
 created.
