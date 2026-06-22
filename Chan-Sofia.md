@@ -1038,6 +1038,30 @@ advertise `Supported: path`, the REGISTER is rejected `420 Bad Extension` with
 decision (RFC 3327 §7). v1 applies the Path to `INVITE`s; `NOTIFY`/`OPTIONS`/
 `MESSAGE` are a documented follow-on.
 
+
+### Reliable provisional responses / PRACK (`rel100`, RFC 3262)
+
+Basic 100rel/PRACK already works out of the box: chan_sofia advertises
+`Supported: 100rel`, PRACKs a reliable provisional a far end sends on an outbound
+call, and its `183 Session Progress` early-media response is sent **reliably**
+whenever the caller advertises `Supported: 100rel`.
+
+`rel100=yes` (per-peer, default off) extends that to the **other** provisionals:
+`180 Ringing` (and any non-183 1xx) is then sent reliably too — with
+`Require: 100rel` + `RSeq`, awaiting the caller's `PRACK` — for gateways/carriers
+that want reliable ringing.
+
+```ini
+[mygateway]
+type=peer
+host=gw.example.com
+rel100=yes
+```
+
+Default off because a few UACs advertise `Supported: 100rel` but mishandle a
+reliable `180`; the resulting PRACK timeout would fail the INVITE. Shown in
+`sip show peer`.
+
 ## Realtime
 
 The primary realtime family is:
