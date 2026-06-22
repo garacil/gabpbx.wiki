@@ -962,9 +962,16 @@ Temp-GRUU : sip:tgruu.7hs==jd7vn...@example.com;gr
 
 The learned GRUUs are kept as opaque URIs and cleared when the registration goes
 inactive (unregister/expiry/failure). It does not enable reg-id or the RFC 5626
-outbound flow and sends no validation/keepalive `OPTIONS`. Using a learned
-`pub-gruu` as the Contact in outgoing calls — so a far end routes back to this
-exact instance — is the planned next phase. Default off; opt-in per peer.
+outbound flow and sends no validation/keepalive `OPTIONS`.
+
+With `use_gruu_contact=yes` (the default when `gruu=yes`), chan_sofia then **uses
+the learned `pub-gruu` as the Contact** of outbound calls and re-INVITEs placed
+through the peer (RFC 5627 §4.4) — so the far end routes in-dialog and
+target-refresh requests back to this exact instance via the registrar — and calls
+on the peer also advertise `Supported: gruu` in their requests and responses. Set
+`use_gruu_contact=no` to keep advertising/learning the GRUU but fall back to the
+normal `sip:user@our-ip` Contact (an interop kill-switch). Default off; opt-in per
+peer.
 
 ## Realtime
 
