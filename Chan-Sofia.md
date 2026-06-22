@@ -601,6 +601,12 @@ Primary implemented call flows:
 - Qualify probes.
 - MWI SUBSCRIBE handling.
 - Outbound registration to upstream registrars.
+- Q.850 `Reason` header (RFC 3326) when `use_q850_reason=yes` in `[general]`: the
+  `BYE`/`CANCEL` chan_sofia sends carries `Reason: Q.850;cause=N;text="..."` built
+  from the channel hangup cause, and a received Q.850 `Reason` on an inbound
+  `BYE`/`CANCEL` is mapped back to the AST hangup cause for CDR fidelity. Default
+  off; shown in `sip show settings`. (Not added to INVITE-rejection responses — a
+  sofia-sip limitation.)
 
 ## Transport Support
 
