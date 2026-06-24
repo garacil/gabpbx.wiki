@@ -8,7 +8,7 @@ devices or internal channel abstractions.
 | Module | Source | Purpose |
 | --- | --- | --- |
 | `chan_sofia.so` | `channels/chan_sofia.c` | Sofia-SIP based SIP driver and preferred `chan_sip` replacement. |
-| `chan_sip.so` | `channels/chan_sip.c` | Legacy hand-written SIP driver compatible with Asterisk 1.8 behavior. |
+| `chan_sip.so` | `channels/chan_sip.c` | Legacy hand-written SIP driver compatible with Asterisk behavior. |
 
 Use only one SIP driver per process because both register public `SIP` names.
 

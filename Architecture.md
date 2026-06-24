@@ -1,6 +1,6 @@
 # Architecture
 
-GABPBX follows the classic Asterisk 1.8 modular architecture: a small core
+GABPBX follows the classic Asterisk modular architecture: a small core
 loads channel drivers, dialplan applications, dialplan functions, media
 translators, file formats, resources, CDR/CEL backends and PBX engines.
 
@@ -58,7 +58,7 @@ A normal SIP call through `chan_sofia` follows this high-level path:
 7. RTP media is negotiated through the RTP engine.
 8. CDR/CEL modules record the call lifecycle.
 
-This is the same broad architecture as Asterisk 1.8, with GABPBX-specific work
+This is the same broad architecture as Asterisk, with GABPBX-specific work
 focused heavily on `chan_sofia`, realtime operation, media support and
 production behavior.
 
@@ -133,5 +133,5 @@ channels/chan_sofia.c
 ## Operational Rule
 
 When documenting or modifying behavior, read the source first. Many modules
-preserve compatibility with Asterisk 1.8 behavior, while selected GABPBX modules
+preserve compatibility with Asterisk behavior, while selected GABPBX modules
 extend or deliberately improve that behavior.
