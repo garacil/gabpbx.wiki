@@ -1,4 +1,4 @@
-# GABPBX 1.1.1
+# GABPBX 1.1.2
 
 - [[Home]]
 - [[Architecture]]
@@ -6,6 +6,10 @@
 
 **SIP — `chan_sofia`**
 - ⭐ [[Chan-Sofia]]
+- [[Features]]
+- [[WebRTC]]
+- [[Migrating-from-chan_sip]]
+- [[Security]]
 - [[Channel-Drivers]]
 
 **Subsystems**
@@ -18,10 +22,7 @@
 **Realtime & data**
 - [[Realtime-and-Resources]]
 - [[PostgreSQL-Realtime-Cache]]
-- [[CDR-CEL]]
 
 **Operations**
+- [[CDR-CEL]]
 - [[Operations]]
-
----
-[Releases](https://github.com/garacil/gabpbx/releases)

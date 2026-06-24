@@ -860,8 +860,9 @@ certificate file layout.
 
 Important WebSocket note:
 
-The current WS/WSS implementation is SIP signaling oriented. Full WebRTC media
-with DTLS-SRTP, ICE and BUNDLE is roadmap work.
+WebRTC media (DTLS-SRTP, ICE-lite, rtcp-mux and BUNDLE) is implemented as of
+1.1.2: a browser registers over WSS and holds two-way audio and two-way video
+(VP8/H.264). See [[WebRTC]].
 
 For browser-facing deployments, put `chan_sofia` behind a reverse proxy that
 enforces:
@@ -2380,7 +2381,6 @@ stored or displayed for migration.
 
 Areas to continue:
 
-- Full WebRTC media: DTLS-SRTP, ICE, BUNDLE and RTCP-MUX.
 - Presence and dialog event packages.
 - Runtime `subscribecontext` dispatch for general SUBSCRIBE routing.
 - Unsolicited MWI NOTIFY if required by deployments.
