@@ -236,6 +236,16 @@ accept the SDP; audio is the tagged transport. Unsupported offered m-lines are
 reflected back as port-0 rejections in order, rather than refusing the whole
 session with a 488. `channels/sofia/sofia_sdp.c:359-362`.
 
+### WebRTC DataChannel relay (RFC 8831/8832/8841)
+GABPBX bridges WebRTC DataChannels back-to-back between two WebRTC legs: an
+`m=application UDP/DTLS/SCTP webrtc-datachannel` is negotiated on the audio
+BUNDLE's DTLS, the SCTP association is carried by an optional `usrsctp` build,
+and the DCEP `OPEN`/`ACK` plus every message (PPID-preserving) are proxied to
+the far leg. GABPBX both accepts an offered DataChannel and offers one to the
+bridged leg, so a `createDataChannel` between two browsers crosses end to end.
+Opt-in per peer with `datachannel=yes` (needs `webrtc=yes` and a usrsctp build).
+`channels/sofia/sofia_datachannel.c`. Detail in **[[WebRTC]]**.
+
 ### SIP over secure WebSocket (WSS / RFC 7118)
 Browsers register and call over SIP-over-WSS (and plain WS). GABPBX listens on
 dedicated WS/WSS URLs, auto-aliases the WSS cert/ca-bundle files, and routes

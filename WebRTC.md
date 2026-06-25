@@ -2,8 +2,8 @@
 
 GABPBX 1.1.2 makes `chan_sofia` a WebRTC endpoint. A browser running a
 SIP-over-WebSocket library (for example SIP.js or JsSIP) can register, place a
-call and receive a call, with **two-way audio and two-way video**, secured by
-DTLS-SRTP. The implementation is self-contained: there is **no `pjproject` and
+call and receive a call, with **two-way audio, two-way video, and relayed
+DataChannels**, secured by DTLS-SRTP. The implementation is self-contained: there is **no `pjproject` and
 no `libnice`** in the tree. The same forked RTP engine that carries plain SIP
 calls carries WebRTC, so non-WebRTC media is unchanged.
 
@@ -15,6 +15,8 @@ catalogue is **[[Features]]**; the security model is **[[Security]]**.
 - Two WSS browsers can hold a real two-way **audio** call end to end.
 - Two-way **video** (VP8 or H.264) rides on top of the audio call.
 - **Opus** passes through both-Opus calls without transcoding.
+- Two browsers can open a **DataChannel** and exchange text or binary messages
+  relayed back-to-back through GABPBX.
 - Setup, teardown and NAT survival all route correctly back over the accepted
   WebSocket.
 
@@ -29,6 +31,9 @@ catalogue is **[[Features]]**; the security model is **[[Security]]**.
 | Multiplexed media | BUNDLE + a=mid | RFC 8843 | `channels/sofia/sofia_sdp.c:359` |
 | Packet demux | STUN / DTLS / SRTP by first byte | RFC 7983 | `res/res_rtp_gabpbx.c:1732` |
 | Audio codec | Opus | RFC 7587 | `channels/sofia/sofia_sdp.c:172` |
+| DataChannel transport | SCTP over DTLS | RFC 8831 | `channels/sofia/sofia_datachannel.c` |
+| DataChannel setup | DCEP OPEN/ACK | RFC 8832 | `channels/sofia/sofia_datachannel.c` |
+| DataChannel SDP | m=application UDP/DTLS/SCTP | RFC 8841 | `channels/sofia/sofia_sdp.c` |
 
 ## How a WebRTC leg is built
 
@@ -90,10 +95,11 @@ guard. This path is dormant unless DTLS is active, so plain RTP is untouched.
 ### 6. BUNDLE and m-line handling
 
 Audio is the tagged BUNDLE transport. A browser typically offers audio + video
-(+ datachannel); unsupported offered m-lines are reflected back as **port-0**
-rejections in order (RFC 3264 §6) rather than 488-ing the whole session
-(`channels/sofia/sofia_sdp.c:501-527`). This is what lets a browser's
-audio+video+datachannel offer be answered instead of bounced.
++ datachannel; the **datachannel m-line is accepted and bundled on the audio
+DTLS** (see §9 below), while any genuinely unsupported m-line is reflected back
+as a **port-0** rejection in order (RFC 3264 §6) rather than 488-ing the whole
+session (`channels/sofia/sofia_sdp.c`). This is what lets a browser's
+audio+video+datachannel offer be answered cleanly.
 
 ### 7. Video on its own transport
 
@@ -118,6 +124,36 @@ browser-to-browser Opus clean:
 Opus is offered with `useinbandfec=1;usedtx=0` and `channels=2`
 (`channels/sofia/sofia_sdp.c:172-174`).
 
+### 9. DataChannel relay
+
+GABPBX bridges WebRTC **DataChannels** back-to-back between two WebRTC legs.
+When a browser offers `m=application UDP/DTLS/SCTP webrtc-datachannel`, the
+channel is negotiated on the **same BUNDLE'd DTLS transport as the audio** (no
+separate association), and the SCTP association is carried by an optional
+`usrsctp` build.
+
+- **Offer and answer, both ways.** GABPBX accepts an inbound DataChannel offer
+  *and* offers one to the bridged far leg, so a `createDataChannel` between two
+  browsers reaches end to end. The far leg negotiates its own SCTP; GABPBX
+  proxies the DCEP `OPEN`/`ACK` (RFC 8832) and relays each message preserving
+  its PPID, so both text and binary channels cross.
+- **One worker lane.** The receive path runs on a single dedicated worker off
+  the RTP instance lock; the relay reaches the far leg with a non-blocking
+  channel trylock + reference and releases all channel locks before the SCTP
+  send, so the two legs can never deadlock against each other.
+- **Bounded.** `a=max-message-size` is honored per RFC 8841 §6 (absent → the
+  64 KiB default; explicit `0` → unbounded, hard-capped); the negotiated stream
+  count is capped to bound memory.
+- **Clean teardown.** When a leg ends, its SCTP socket is **abortively** closed
+  (SO_LINGER 0) so no library timer outlives the channel.
+
+It is **build-gated** by `usrsctp` (`HAVE_USRSCTP`) and **opt-in per peer** with
+`datachannel=yes` (inherited from `[general]`, requires `webrtc=yes`). Without
+the usrsctp build, or with `datachannel=no`, an offered datachannel m-line is
+simply port-0 rejected and audio/video are unaffected. Implementation:
+`channels/sofia/sofia_datachannel.c` plus the engine DTLS-appdata seam in
+`main/rtp_engine.c` / `res/res_rtp_gabpbx.c`.
+
 ## Turning it on
 
 WebRTC is **opt-in per peer** with `webrtc=yes`, which is inherited from
@@ -136,6 +172,8 @@ wssbindport=8089
 
 ; default new peers to WebRTC (or set per peer)
 webrtc=yes
+; relay browser-to-browser DataChannels (needs a usrsctp build)
+datachannel=yes
 
 [browser-200]
 type=peer
@@ -166,7 +204,5 @@ never bridged or disclosed (`channels/chan_sofia.c:3129-3134`).
 
 ## Not in scope (yet)
 
-- DataChannel (SCTP-over-DTLS) media — offered datachannel m-lines are
-  port-0 rejected, not carried.
 - Full (non-lite) ICE with candidate gathering and TURN — GABPBX is the
   ICE-lite controlled agent by design.
