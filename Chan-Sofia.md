@@ -722,7 +722,17 @@ wssbindport=7443
 - `bindaddr` and `bindport` build the primary `sip:` listener.
 - Sofia-SIP opens SIP UDP and SIP TCP on that `sip:` listener.
 - `tlsbindaddr` and `tlsbindport` build the separate `sips:` TLS listener.
-- `tlscertfile` points to a directory, not a single certificate file.
+- `tlscertfile` is the certificate **directory**, or the real cert+key **file**:
+  when it names a file, `chan_sofia` derives the directory and soft-links the
+  name Sofia-SIP expects (`agent.pem`) to that file (and `cafile.pem` to
+  `tlscafile`), so an externally managed certificate can be used without
+  renaming it. WSS names (`wss.pem`, `ca-bundle.crt`) are auto-linked from the
+  TLS ones. Links are created only when missing and never overwrite.
+- `tlsenable` / `wsenable` / `wssenable` (default `yes`) explicitly enable or
+  disable each listener even when its bind port is set.
+- **Certificate immunity:** a TLS/WSS listener with no usable certificate is
+  disabled with a logged error instead of failing the whole driver; UDP, TCP
+  and WS keep serving and the module still loads.
 
 Current `chan_sofia` configuration intentionally does not use the old
 `chan_sip` keys `tcpenable` and `tcpbindaddr`. Do not rely on those keys for

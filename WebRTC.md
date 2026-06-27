@@ -40,11 +40,24 @@ catalogue is **[[Features]]**; the security model is **[[Security]]**.
 ### 1. SIP over WSS
 
 The browser registers and signals over a secure WebSocket. `chan_sofia` opens a
-dedicated WSS listener from `wssbindport`, and auto-creates the WSS-named
-certificate files sofia-sip's WebSocket transport expects (`wss.pem` from
-`agent.pem`, `ca-bundle.crt` from `cafile.pem`) by hard-link or symlink, so the
-operator manages only the standard `agent.pem`/`cafile.pem`
-(`channels/chan_sofia.c:11611-11632`).
+dedicated WSS listener from `wssbindport`. sofia-sip looks for fixed certificate
+filenames inside a cert **directory** (`agent.pem`/`cafile.pem` for TLS,
+`wss.pem`/`ca-bundle.crt` for WSS), so `chan_sofia` bridges the operator's real
+files to those names automatically:
+
+- `tlscertfile` may be the cert directory **or** the real cert+key file. When it
+  names a file, the directory is derived from it and `agent.pem` is soft-linked
+  to that file — so you can point straight at an externally managed certificate
+  without renaming it. `tlscafile` is likewise soft-linked to `cafile.pem`.
+- The WSS-named files are then soft-linked from the TLS ones (`wss.pem` from
+  `agent.pem`, `ca-bundle.crt` from `cafile.pem`). All links are created only
+  when missing and never overwrite existing files.
+
+**Certificate immunity:** if a configured TLS or WSS listener has no usable
+certificate, `chan_sofia` logs an error and disables only that listener — UDP,
+TCP and WS keep serving and the module still loads, instead of the whole driver
+failing. `tlsenable`/`wsenable`/`wssenable` (default on) explicitly turn a
+listener off even when its bind port is set.
 
 A browser's `Contact` host is always a placeholder, so in-dialog `ACK`/`BYE`
 are routed back over the exact accepted WebSocket connection rather than to the
@@ -162,13 +175,16 @@ WebRTC is **opt-in per peer** with `webrtc=yes`, which is inherited from
 
 ```ini
 [general]
-; standard TLS material; WSS reuses agent.pem / cafile.pem
-tlscertfile=/etc/gabpbx/keys/agent.pem
-tlscafile=/etc/gabpbx/keys/cafile.pem
+; cert DIR, or the real cert+key FILE (agent.pem is soft-linked to it).
+; WSS names (wss.pem / ca-bundle.crt) are auto-linked from the TLS ones.
+tlscertfile=/etc/gabpbx/keys/gabpbx.pem
+tlscafile=/etc/gabpbx/keys/ca.crt
 
 ; secure WebSocket listener for browsers
 wssbindaddr=0.0.0.0
 wssbindport=8089
+; tlsenable / wsenable / wssenable default to yes; set to no to disable a
+; listener even when its bind port is set (e.g. a node with no certificate).
 
 ; default new peers to WebRTC (or set per peer)
 webrtc=yes
