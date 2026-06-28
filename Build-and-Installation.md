@@ -189,11 +189,11 @@ lsofia-sip-ua
 
 `chan_sofia` builds against Sofia-SIP's NUA API, which is not a distro package -
 build it from the upstream source
-([freeswitch/sofia-sip](https://github.com/freeswitch/sofia-sip)) and install it
+([garacil/sofia-sip](https://github.com/garacil/sofia-sip), a fork of [freeswitch/sofia-sip](https://github.com/freeswitch/sofia-sip)) and install it
 into `/usr/local`:
 
 ```sh
-git clone https://github.com/freeswitch/sofia-sip.git
+git clone https://github.com/garacil/sofia-sip.git
 cd sofia-sip
 ./bootstrap.sh            # only if ./configure is missing from the checkout
 ./configure --prefix=/usr/local
