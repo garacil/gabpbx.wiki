@@ -1463,6 +1463,18 @@ NAT-aware in-dialog and SDP routing (chan_sip parity):
   200 OK `Contact:` URI and never arrive, leaving the phone to retransmit
   200 OK until the dialog dies. The same NUTAG_PROXY override is applied
   to in-dialog `BYE` and `REFER`.
+- The outbound INVITE to a registered NAT'd peer (and each forked-contact
+  INVITE, plus any directmedia re-INVITE) is itself routed to the contact's
+  learned public source via an operation-level `NUTAG_PROXY`, while the
+  Request-URI keeps the (private) `Contact`. A registered PBX or phone behind
+  NAT advertises a private LAN address in its `Contact`; without this override
+  the call INVITE would be sent to that private address and black-hole, so the
+  device never rings. The proxy is applied on the request operation itself -
+  not only at handle creation, which does not steer the initial INVITE in this
+  stack - and is copied onto the winning leg after a parallel fork so later
+  re-INVITEs keep routing to the public source. The Request-URI is left as the
+  Contact, matching `chan_sip` (which sends to the registered source); a
+  non-NAT peer is unaffected.
 
 DNS manager integration:
 
