@@ -187,20 +187,33 @@ lsofia-sip-ua
 
 ### Install Sofia-SIP From Source
 
-`chan_sofia` builds against Sofia-SIP's NUA API, which is not a distro package -
-build it from the upstream source
-([garacil/sofia-sip](https://github.com/garacil/sofia-sip), a fork of [freeswitch/sofia-sip](https://github.com/freeswitch/sofia-sip)) and install it
-into `/usr/local`:
+`chan_sofia` builds against Sofia-SIP's NUA API, which is not a distro package.
+GABPBX is built and tested against **[Sofia-SIP v1.13.17](https://github.com/garacil/sofia-sip/releases/tag/v1.13.17)**,
+published in [garacil/sofia-sip](https://github.com/garacil/sofia-sip) (a fork of
+[freeswitch/sofia-sip](https://github.com/freeswitch/sofia-sip)). Download and compile **that release** into
+`/usr/local`:
 
 ```sh
-git clone https://github.com/garacil/sofia-sip.git
-cd sofia-sip
-git checkout v1.13.17     # the stable release chan_sofia is built + tested against
-./bootstrap.sh            # only if ./configure is missing from the checkout
+# download the v1.13.17 release source and build it
+wget https://github.com/garacil/sofia-sip/archive/refs/tags/v1.13.17.tar.gz
+tar xzf v1.13.17.tar.gz
+cd sofia-sip-1.13.17
+./bootstrap.sh            # generate ./configure (the release source ships without it)
 ./configure --prefix=/usr/local
 make
 make install
 ldconfig
+```
+
+Or fetch the same release with git, if you prefer:
+
+```sh
+git clone https://github.com/garacil/sofia-sip.git
+cd sofia-sip
+git checkout v1.13.17     # the release chan_sofia is built + tested against
+./bootstrap.sh            # only if ./configure is missing from the checkout
+./configure --prefix=/usr/local
+make && make install && ldconfig
 ```
 
 If you already have a Sofia-SIP checkout elsewhere, build it from that path
