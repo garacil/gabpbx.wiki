@@ -130,7 +130,7 @@ ldd /usr/lib/gabpbx/modules/codec_opus.so | grep -E 'opus|not found'
 Expected successful checks include:
 
 ```text
-GABpbx 1.1.1 (chan_sofia)
+GABpbx 1.3.1 (chan_sofia)
 libsofia-sip-ua.so.0 => /usr/local/lib/libsofia-sip-ua.so.0
 libopus.so.0 => /lib/x86_64-linux-gnu/libopus.so.0
 ```
@@ -187,31 +187,23 @@ lsofia-sip-ua
 
 ### Install Sofia-SIP From Source
 
-In the GABPBX development layout, the Sofia-SIP source is normally available
-beside the GABPBX tree:
-
-```text
-../sofia-sip
-```
-
-On this source server the absolute path is:
-
-```text
-/home/sources/voip/futurepbx/sofia-sip
-```
-
-Build and install it into `/usr/local`:
+`chan_sofia` builds against Sofia-SIP's NUA API, which is not a distro package -
+build it from the upstream source
+([freeswitch/sofia-sip](https://github.com/freeswitch/sofia-sip)) and install it
+into `/usr/local`:
 
 ```sh
-cd ../sofia-sip
+git clone https://github.com/freeswitch/sofia-sip.git
+cd sofia-sip
+./bootstrap.sh            # only if ./configure is missing from the checkout
 ./configure --prefix=/usr/local
 make
 make install
 ldconfig
 ```
 
-If you are building from another checkout path, replace `../sofia-sip` with the
-real Sofia-SIP source path.
+If you already have a Sofia-SIP checkout elsewhere, build it from that path
+instead - only the install prefix (`/usr/local`) matters to the GABPBX build.
 
 ### Missing Sofia-SIP Header Error
 
