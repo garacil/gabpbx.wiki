@@ -1414,7 +1414,7 @@ CLI:
 Configuration (`[general]` in `sofia.conf`):
 
 ```ini
-; blacklist_ban — minutes a blocked IP stays banned after its last failure (and how
+; blacklist_ban - minutes a blocked IP stays banned after its last failure (and how
 ; long an accumulating failure counter is remembered). Default 1440 (24h).
 ; 0 = banning disabled entirely. Applied live on `sofia reload` (no restart).
 blacklist_ban = 1440
