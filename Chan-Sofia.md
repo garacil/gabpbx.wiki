@@ -209,15 +209,53 @@ off the thread the way Kamailio (asynchronous usrloc/workers) and FreeSWITCH
 **O(1) peer and dialog lookups.** Peers and active dialogs are held in real hash
 tables with proper hash functions, so a deployment with thousands of registered
 peers and a high call rate never degrades the per-event cost to a linear scan. The
-bucket caps are sized for a load factor below 1 well into tens of thousands of
-peers and high concurrent-dialog volume (`channels/chan_sofia.c`):
+bucket caps are sized for a load factor well below 1 into tens of thousands of
+peers and high concurrent-dialog/presence volume (all prime — primes give an even
+bucket distribution and drop the modulo's dependence on the hash's low bits):
 
 ```c
-#define MAX_PEER_BUCKETS   65521   /* ~2^16 prime: ~50k peers at load factor < 1 */
-#define MAX_DIALOG_BUCKETS 32749   /* ~2^15 prime: concurrent-dialog headroom   */
+#define MAX_PEER_BUCKETS        65521  /* prime < 2^16: ~50k peers at load factor < 1 */
+#define MAX_PEER_IPPORT_BUCKETS 16381  /* prime: by-source-IP trunk index (static-host trunks only) */
+#define MAX_DIALOG_BUCKETS      32749  /* prime: concurrent-dialog headroom */
+/* presence 65521, publications 32749, blacklist 4093 — all prime */
 ```
 
-Primes give an even bucket distribution; the extra memory is a few hundred KB.
+The bucket array is allocated once and lives for the process; because it is
+`calloc`'d, an empty large table costs almost no resident memory (the unused
+buckets stay on lazy zero pages) and fills in only as it is used.
+
+**Fast string hashing — XXH3-64.** Every one of those tables (and every other
+`ao2` container in the core: device state, channels, formats, …) is keyed through
+`ast_str_hash`. GabPBX hashes it with **XXH3 (64-bit, xxHash 0.8.3)** instead of the
+classic byte-at-a-time multiply hash:
+
+| | classic byte-wise hash | XXH3-64 (this build) |
+|---|---|---|
+| processing | one byte per step | wide 8-byte words + strong final avalanche |
+| short-key speed | baseline | markedly faster (fewer steps per key) |
+| distribution | good at prime sizes, weak in the low bits | excellent at every table size |
+
+On real-world short keys (peer names, contexts, device names) XXH3-64 is the
+fastest of the candidates measured while matching the others on collision rate, so
+lookups get cheaper with no distribution trade-off. The implementation is a small,
+self-contained, dependency-free header (`include/gabpbx/xxh3_64.h`, XXH3-64 only)
+with the hot path fully inlined — no external library and no extra build flags. The
+case-insensitive variant (`ast_str_case_hash`) folds keys to ASCII-lowercase in
+fixed stack windows, so it never allocates.
+
+Measure it on your own build and hardware:
+
+```
+*CLI> core test hash [iterations]
+String hash benchmark
+  algorithm  : XXH3-64 (xxHash 0.8.3)
+  iterations : 5000000  (cycling 20 sample keys, avg 12.1 bytes)
+  ast_str_hash      :   104.28 Mhash/s   1257 MB/s   9.59 ns/hash
+  ast_str_case_hash :    56.03 Mhash/s    675 MB/s  17.85 ns/hash
+```
+
+You can inspect live table health (load, longest chain, collisions, chi-squared)
+with `core show ao2` and, for chan_sofia's own tables, `sip show hashstats`.
 
 **Bounded REGISTER offload pool (`register_pool`, default OFF).** The one place a
 slow back end can stall the whole signaling thread is the realtime-database write
