@@ -207,6 +207,28 @@ A `webrtc=yes` peer **fails the call rather than ever falling back to insecure
 media**, and direct media is force-disabled on any DTLS/SRTP leg so keys are
 never bridged or disclosed (`channels/chan_sofia.c:3129-3134`).
 
+### The media profile follows the transport, not a global flag
+
+`webrtc=yes` (per peer or inherited from `[general]`) is only the **enable**. The
+actual outbound media profile is **always chosen by the target's real transport**,
+so a global `webrtc=yes` never forces DTLS-SRTP onto a plain phone (which would
+otherwise reject it with 406/488 - RFC 3264 / RFC 5764):
+
+| target | offered media |
+|---|---|
+| contact registered over **ws/wss** | `UDP/TLS/RTP/SAVPF` (DTLS-SRTP) |
+| contact over **udp / tcp / tls** | `RTP/AVP` (or `RTP/SAVP` with `encryption=yes`) |
+| **static** peer (`host!=dynamic`) | by its configured `transport=` |
+
+Because the choice is made **per contact**, one account can be used from several
+phones with different technologies **at the same time** - a WebRTC browser over
+wss, a desk phone over udp and another over tls, all registered concurrently. A
+call to that account forks an INVITE to each contact and offers each the correct
+profile (DTLS-SRTP to the wss browser, plain RTP to the udp/tls phones) in the
+same call; inbound calls are answered in kind. No realtime schema change is needed
+- WebRTC is auto-detected from each contact's ws/wss registration. `webrtc=no` on
+a peer disables DTLS for it entirely.
+
 ## Operational notes
 
 - `sip show peer <name>` and `sip show settings` report the WebRTC state of a
