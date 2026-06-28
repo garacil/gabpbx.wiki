@@ -195,6 +195,7 @@ into `/usr/local`:
 ```sh
 git clone https://github.com/garacil/sofia-sip.git
 cd sofia-sip
+git checkout v1.13.17     # the stable release chan_sofia is built + tested against
 ./bootstrap.sh            # only if ./configure is missing from the checkout
 ./configure --prefix=/usr/local
 make
