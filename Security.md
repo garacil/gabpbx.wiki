@@ -82,6 +82,11 @@ feature list is **[[Features]]**; the WebRTC trust model is detailed in
   (`channels/chan_sofia.c:3129-3134`).
 - **RFC 7983 demux with a flood guard** on the muxed WebRTC socket, dormant
   unless DTLS is active (`res/res_rtp_gabpbx.c:1732-1786`).
+- **RED (RFC 2198) redundant-text sender, memory-safety hardened.** The T.140
+  redundant-text generator bounds-checks its per-generation block arrays, clamps
+  or rejects any block larger than the RFC 2198 1023-byte length limit, and caps
+  the redundancy buffer, so a malformed or oversized redundant payload can never
+  overrun the send buffer (`res/res_rtp_gabpbx.c`).
 
 ## Concurrency and robustness
 

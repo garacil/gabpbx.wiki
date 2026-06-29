@@ -1001,6 +1001,42 @@ registerattempts=0
 `registertimeout` is the application-level retry interval for outbound
 registration. It is not the same as a SIP transaction timeout.
 
+### Connection-oriented binding flow-close (RFC 5626)
+
+For a connection-oriented binding — `WSS`, `WS`, `TLS` or `TCP` — `chan_sofia`
+removes the binding promptly when its underlying connection closes, instead of
+letting it linger until the SIP registration `expires`. The registrar watches the
+transport connection and, when it is torn down, drops the contact reached over that
+connection and corrects the routing state immediately. This is the RFC 5626 "flow"
+model: a binding is tied to the flow that created it, so a closed flow is a dead
+binding.
+
+This matters most for WebSocket browser clients, which reconnect often — a page
+refresh tears down the old WSS connection and opens a new one. Without flow-close the
+old Contact would sit stale, and reachable in routing, until its registration expiry,
+so a call could be routed into a dead socket. With flow-close the stale binding is
+gone the moment the socket closes and only the live connection's Contact remains.
+
+```ini
+[general]
+flowclose_emit_unregister = no    ; default: silent flow-close
+```
+
+`flowclose_emit_unregister` (per-peer, or in `[general]`; default `no`) controls only
+the **external side-effects** of a flow-close — the AMI `PeerStatus` event, the
+BLF / hint device-state update, and `regexten` cleanup:
+
+- **`no` (default)** — the binding is removed and routing state is corrected
+  silently. A browser refresh therefore does not flap the BLF lamp or emit an
+  unregister event for what is really a momentary reconnect.
+- **`yes`** — each flow-close additionally fires the full unregister side-effects
+  (an explicit `PeerStatus` / device-state update each time a flow closes), for
+  deployments that want an event per connection drop.
+
+The binding is **always** removed and the routing state is **always** corrected
+regardless of the option; `flowclose_emit_unregister` changes only whether the
+external unregister notifications fire.
+
 ### Registration Outcome Logging
 
 Every REGISTER attempt is logged at `NOTICE` with the account, the source IP and
@@ -2003,6 +2039,23 @@ sip show settings
 From, Request-URI, state, direction, audio/video RTP, SRTP, hold, T.38 and
 session-timer), matched by a Call-ID prefix. `sip show channelstats` prints a
 per-channel audio RTP table (tx/rx packets, tx/rx loss, jitter).
+
+### `sip show peer <name>`: concise summary and `detail`
+
+`sip show peer <name>` prints a concise, friendly summary of the peer followed by
+its registered contacts:
+
+- **Summary** — SIP peer name, Registration state, Endpoint (`user@host:port` via
+  transport), Context / source, Accountcode, Contact slots (used / allowed), Media
+  (codecs, DTMF mode, NAT, directmedia), Calls (active / limit, ringing, on-hold),
+  and Qualify status.
+- **Contacts** — the full list of contacts under the peer, each with its State, TTL,
+  Source and User-Agent.
+
+`sip show peer <name> detail` adds the complete per-field dump — session timers,
+identity headers, network & media, limits & features, fax / T.38, timers & RTP,
+routing & dialplan, security & ACL, registration, and contacts — for when every
+configured field needs to be inspected. The `detail` keyword tab-completes.
 
 On-demand qualify and NOTIFY (`chan_sip` parity):
 

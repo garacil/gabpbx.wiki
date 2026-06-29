@@ -28,6 +28,21 @@ REGISTER is answered as a pure "where am I registered?" query without changing
 state. `sofia_update_peer_contacts()` and `sofia_respond_register_query()` in
 `channels/chan_sofia.c`.
 
+### Connection-oriented binding flow-close (RFC 5626)
+A connection-oriented binding (WSS / WS / TLS / TCP) is dropped promptly when its
+underlying connection closes, instead of lingering until the SIP registration
+expires — so a WebSocket browser client that reconnects often (e.g. a page
+refresh) never leaves stale bindings behind. The registrar's connection watch
+detects the close and removes the binding, always correcting internal routing
+state. The per-peer / `[general]` option `flowclose_emit_unregister` (default
+`no`) controls whether the *external* unregister side-effects — AMI `PeerStatus`,
+BLF / hint device-state, and `regexten` cleanup — fire on a flow close; the
+default keeps it silent so a browser refresh does not flap the BLF lamp, while
+`yes` emits an explicit unregister event/state update on each flow close. The
+binding is removed (and routing corrected) regardless of the option.
+`nua_i_media_error` flow-close handler at `channels/chan_sofia.c:13334`; option
+parsed in `sofia_config_peer` / `[general]`.
+
 ### Outbound REGISTER (trunk registration)
 `register =>` lines register the PBX to upstream providers so inbound carrier
 calls reach you, with scheduled re-registration. `sofia_do_register()` issuing
@@ -335,11 +350,23 @@ Closes the accept-any-cert MITM hole sofia-sip leaves open by default.
 `channels/chan_sofia.c:11647-11681`.
 
 ### CLI parity — `sip show …`
-`sip show peers`, `sip show peer <name>` (full detail, tab-completed),
-`sip show settings`, `sip show registry`, `sip show channels` /
-`show channel` / `show channelstats`, `sip show inuse`, all in chan_sip's
-column layout, snapshotting under `peer->lock` before the blocking write.
-`channels/sofia/sofia_cli.c`.
+`sip show peers`, `sip show peer <name>` (concise summary, or full detail with
+the tab-completed `detail` keyword), `sip show settings`, `sip show registry`,
+`sip show channels` / `show channel` / `show channelstats`, `sip show inuse`,
+all in chan_sip's column layout, snapshotting under `peer->lock` before the
+blocking write. `channels/sofia/sofia_cli.c`.
+
+### `sip show peer <name>` — concise summary + `detail`
+`sip show peer <name>` prints a short, friendly summary: SIP peer name,
+registration state, endpoint (`user@host:port` via transport), context / source,
+accountcode, contact slots used/allowed, media (codecs / dtmf / nat /
+directmedia), calls (active/limit, ringing, on-hold) and qualify status —
+followed by the full list of contacts, each with its state, TTL, source and
+User-Agent. Add the (tab-completed) `detail` keyword — `sip show peer <name>
+detail` — for the complete per-field dump: session timers, identity headers,
+network & media, limits & features, fax / T.38, timers & RTP, routing & dialplan,
+security & ACL, registration, and contacts. `sofia_cli_show_peer()` at
+`channels/sofia/sofia_cli.c:220`.
 
 ### CLI operations
 `sip reload` (alias for `module reload chan_sofia.so`, aborts on a listener-only

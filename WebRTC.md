@@ -64,6 +64,21 @@ are routed back over the exact accepted WebSocket connection rather than to the
 Contact (`channels/chan_sofia.c:542-589`), and `;transport=wss` is appended to
 the request-URI (mandatory for WSS per RFC 7118).
 
+**Flow-close (RFC 5626).** A WSS binding is tied to its WebSocket connection. When
+that connection closes — a browser tab closing, a page refresh, or a dropped
+network — the registrar's connection watch detects the close and removes the
+binding promptly, instead of leaving a stale binding to linger until the SIP
+registration expires. The same applies to the other connection-oriented
+transports (WS, TLS, TCP). This matters for browser clients that reconnect often:
+a refresh no longer leaves a dead contact that absorbs forked INVITEs until the
+expiry runs out. The binding is always removed and routing state is always
+corrected on a flow close; the optional `flowclose_emit_unregister` option (peer
+or `[general]`, default `no`) controls only whether the *external* unregister
+side-effects fire on that close — the AMI `PeerStatus` event, BLF/hint
+device-state, and `regexten` cleanup. Leaving it `no` keeps a routine
+reconnect quiet (a refresh does not flap the BLF lamp); set it to `yes` to get an
+explicit unregister event/state update each time a flow closes.
+
 ### 2. The media proto
 
 A WebRTC offer/answer uses the `UDP/TLS/RTP/SAVPF` media transport
@@ -233,6 +248,10 @@ a peer disables DTLS for it entirely.
 
 - `sip show peer <name>` and `sip show settings` report the WebRTC state of a
   peer and the global default.
+- A WSS browser that refreshes or reconnects has its old binding dropped promptly
+  on the WebSocket close (RFC 5626 flow-close); set `flowclose_emit_unregister=yes`
+  if you want an AMI `PeerStatus` / BLF / `regexten` unregister to fire on each
+  such close, or leave the default `no` to keep routine reconnects quiet.
 - A reverse proxy (for example nginx) terminating browser HTTPS/WSS in front of
   `chan_sofia` is a common deployment; route the WebSocket to the `wssbindport`
   listener. When debugging the WSS leg, capture on the loopback the proxy
