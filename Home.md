@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.1.2**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.3.5**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and adds **two-way WebRTC
 media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux and BUNDLE — so a
 browser can register, call and be called over secure WebSocket with audio and
@@ -35,6 +35,22 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.3.5
+
+- **Inbound WebRTC calls now connect.** A call placed **to** a wss-registered
+  browser (GABPBX as the SDP offerer) comes up with two-way audio, alongside the
+  already-working browser-originated calls. Two RFC-grounded fixes make it work:
+  an ICE **role-conflict repair** (GABPBX replies `487 Role Conflict` so the
+  browser flips to controlling and nominates a pair, RFC 8445), and **deferring
+  inbound DTLS** until the answer's `a=fingerprint` is installed instead of
+  failing closed (RFC 5763/8842). Rejected video tears down only its own
+  pre-armed DTLS/ICE and never drops the audio call. See **[[WebRTC]]**.
+- **SDP/ICE diagnostics.** `sip set debug sdp [on|off]` traces the generated
+  offer SDP, the WebRTC offer-gate decision, the incoming answer SDP and the
+  offerer answer-apply path — the WSS/TLS signalling **already decrypted**. Every
+  `Sofia: …` debug line now carries a `[from-user|to-user|callid]` transaction
+  tag. See **[[Operations]]**.
 
 ## What is new in 1.1.2
 

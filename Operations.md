@@ -70,8 +70,33 @@ sip show inuse
 sip set debug on
 sip set debug peer <peer>
 sip set debug ip <addr>
+sip set debug sdp on
+sip set debug sdp off
 sip show blacklist
 ```
+
+### SDP / ICE tracer
+
+`sip set debug sdp {on|off}` is a focused SDP and ICE negotiation tracer, off by
+default and independent of the general `sip set debug`. When enabled it dumps:
+
+- the **generated offer SDP**,
+- the WebRTC **offer-gate decision** (whether DTLS-SRTP is offered for the
+  target, and why),
+- the **incoming answer SDP**, and
+- the **offerer answer-apply** path.
+
+Because it traces inside `chan_sofia`, it shows the signaling of a WSS or TLS
+session **already decrypted** — something a `tcpdump`/`sngrep` capture on the
+wire cannot give you. It is the first tool to reach for when an inbound WebRTC
+call (GABPBX as the SDP offerer) negotiates audio/video incorrectly.
+
+### Transaction tag on debug lines
+
+Every `Sofia: …` debug line now carries a `[from-user|to-user|callid]` tag, so a
+log line can be attributed to a specific SIP transaction even when several calls
+are in flight at once. Filter the log on a Call-ID prefix or a user to follow one
+call through a busy trace.
 
 ### Inspecting a peer
 

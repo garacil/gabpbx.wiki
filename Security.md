@@ -71,7 +71,10 @@ feature list is **[[Features]]**; the WebRTC trust model is detailed in
   the sole trust anchor: on handshake completion the engine demands a peer cert,
   requires a stored remote fingerprint, and does a hash-matched `X509_digest` +
   `memcmp`; any absence or mismatch tears the call down as a possible MITM
-  (`res/res_rtp_gabpbx.c:1097-1120`).
+  (`res/res_rtp_gabpbx.c:1097-1120`). When GABPBX is the offerer, a DTLS record
+  arriving before the answer's `a=fingerprint` is installed is **deferred** (DTLS
+  retransmits) rather than completing against no anchor — the verification still
+  happens, never bypassed, once the fingerprint is in place (RFC 5763/8842).
 - **Anti-downgrade SDP gating (RFC 5763/8842).** A SAVPF/DTLS offer to a
   non-WebRTC peer is rejected rather than answered as plain RTP/AVP, a DTLS video
   offer in a non-WebRTC-audio session is rejected, and on the offerer leg a plain

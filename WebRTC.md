@@ -13,6 +13,8 @@ catalogue is **[[Features]]**; the security model is **[[Security]]**.
 ## What works
 
 - Two WSS browsers can hold a real two-way **audio** call end to end.
+- A call **placed to** a wss-registered browser connects with two-way audio as
+  well — i.e. GABPBX as the SDP **offerer**, not only browser-originated calls.
 - Two-way **video** (VP8 or H.264) rides on top of the audio call.
 - **Opus** passes through both-Opus calls without transcoding.
 - Two browsers can open a **DataChannel** and exchange text or binary messages
@@ -96,6 +98,17 @@ and latches the nominated pair on USE-CANDIDATE. The STUN responder is armed in
 `sofia_webrtc_provision_offer` **before** the offer leaves the wire, so the
 browser's earliest connectivity checks are never dropped into a dead window.
 
+**Role-conflict repair (RFC 8445 §6.1.1 / §7.3.1.1 / §7.2.5.1).** When GABPBX
+is the offerer, the browser *answers* the offer — and a full agent answering can
+default to the **controlled** role too. With both ends controlled, neither side
+nominates a candidate pair (no USE-CANDIDATE is ever sent), so no media pair is
+selected: the call comes up deaf and is then dropped. GABPBX detects this and,
+on receiving an authenticated binding request that also carries `ICE-CONTROLLED`,
+replies **`487 Role Conflict`**. Per the RFC the full agent (the browser) then
+flips to the **controlling** role, re-runs its connectivity checks, and nominates
+a pair — at which point GABPBX latches it. GABPBX keeps answering every other
+check normally; only the controlled/controlled collision triggers the 487.
+
 ### 4. DTLS-SRTP
 
 Keys are not in the SDP. After ICE connectivity, a DTLS handshake runs over the
@@ -111,6 +124,18 @@ demands a peer cert, requires a stored remote fingerprint, and does a
 hash-matched `X509_digest` + `memcmp` against the SDP fingerprint. Any absence
 or mismatch fails the call closed as a possible MITM
 (`res/res_rtp_gabpbx.c:1097-1120`).
+
+**Deferring DTLS until the answer's fingerprint arrives (RFC 5763 / RFC 8842).**
+When GABPBX is the offerer it pre-arms DTLS at offer time, but the browser learns
+GABPBX's connection address from ICE and can send its DTLS `ClientHello` *before*
+its SIP `200 OK` answer — which carries the `a=fingerprint` trust anchor — has
+been received and applied. Completing the handshake with no remote fingerprint
+yet installed would trip the fail-closed check above and tear the call down. The
+engine now **defers** inbound DTLS records non-fatally while no remote
+fingerprint is set: DTLS naturally retransmits, the answer's fingerprint is
+installed once the 200 OK is applied, and the handshake then completes and
+verifies as normal. The answerer path (GABPBX already holds the offer's
+fingerprint before any handshake) is unchanged.
 
 ### 5. One socket, RFC 7983 demux
 
@@ -137,6 +162,12 @@ emitted on its own port with its own ICE/fingerprint/setup/candidate,
 audio (`channels/sofia/sofia_sdp.c:386-491`). GABPBX both accepts a browser's
 offered video (answerer) and offers video itself (offerer), so two browsers can
 see each other.
+
+Because video is pre-armed at offer time like audio, the answer is handled
+defensively: if the peer **rejects** the offered video, the pre-armed video
+DTLS/ICE is torn down cleanly, and a failure to set up the video media instance
+never takes the audio call down with it — the call continues as audio-only
+instead of dropping.
 
 ### 8. Opus passthrough
 
@@ -248,6 +279,11 @@ a peer disables DTLS for it entirely.
 
 - `sip show peer <name>` and `sip show settings` report the WebRTC state of a
   peer and the global default.
+- `sip set debug sdp on` is a focused SDP/ICE tracer (off by default) for WebRTC
+  negotiation. It dumps the **generated offer SDP**, the WebRTC offer-gate
+  decision, the **incoming answer SDP** and the offerer answer-apply path —
+  showing the signaling of a WSS/TLS session **already decrypted**, which a
+  packet capture on the wire cannot give you. See **[[Operations]]**.
 - A WSS browser that refreshes or reconnects has its old binding dropped promptly
   on the WebSocket close (RFC 5626 flow-close); set `flowclose_emit_unregister=yes`
   if you want an AMI `PeerStatus` / BLF / `regexten` unregister to fire on each

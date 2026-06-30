@@ -202,6 +202,15 @@ A per-call timeline of every SIP request and response for diagnostics, viewable
 while a call is being traced. Central hook around `channels/chan_sofia.c:10740`;
 implementation `channels/sofia/sofia_history.c`.
 
+### SDP / ICE tracer (`sip set debug sdp`)
+A focused SDP and ICE negotiation tracer, off by default and independent of the
+general `sip set debug`. It dumps the generated offer SDP, the WebRTC offer-gate
+decision, the incoming answer SDP and the offerer answer-apply path — showing the
+signalling of a WSS/TLS session **already decrypted**, which a wire capture
+cannot. Every `Sofia: …` debug line also carries a `[from-user|to-user|callid]`
+transaction tag so each line is attributable to one SIP transaction. Detail in
+**[[Operations]]**.
+
 ### Local anti-abuse SIP blacklist
 Counts and bans abusive source IPs (failed-auth probes, malformed requests,
 unknown-peer REGISTERs) to blunt brute-force and scanning.
@@ -229,16 +238,23 @@ WebRTC-grade keying: keys derive from a DTLS handshake over the media path (not
 the SDP), with SHA-256 fingerprints, ephemeral self-signed certs and `a=setup`
 role negotiation so the two sides never both try to be the DTLS client. A
 dedicated scheduler honors DTLS backoff; a fingerprint mismatch fails the call
-closed. `gabpbx_dtls` engine at `res/res_rtp_gabpbx.c:1001`. Detail in
-**[[WebRTC]]**.
+closed. When GABPBX is the offerer, inbound DTLS records that arrive before the
+answer's `a=fingerprint` is installed are **deferred** (non-fatally) rather than
+failing closed; DTLS retransmits and the handshake completes once the fingerprint
+is in place (RFC 5763/8842). `gabpbx_dtls` engine at `res/res_rtp_gabpbx.c:1001`.
+Detail in **[[WebRTC]]**.
 
 ### WebRTC ICE-lite STUN responder (RFC 8445)
 A dependency-free ICE-lite agent — no `pjproject`, no `libnice`. GABPBX is
 permanently the controlled lite agent: it answers STUN binding checks, learns
 the peer from the authenticated check, and latches the nominated pair on
 USE-CANDIDATE. The responder is armed before the offer leaves the wire so a
-browser's first checks are never dropped. ICE-lite block at
-`res/res_rtp_gabpbx.c:1265`. Detail in **[[WebRTC]]**.
+browser's first checks are never dropped. When GABPBX is the offerer and the
+answering full agent also picks the controlled role (so neither end would
+nominate), GABPBX returns **`487 Role Conflict`** to an authenticated
+`ICE-CONTROLLED` check (RFC 8445 §6.1.1/§7.3.1.1/§7.2.5.1) so the browser flips
+to controlling and nominates. ICE-lite block at `res/res_rtp_gabpbx.c:1265`.
+Detail in **[[WebRTC]]**.
 
 ### RTCP multiplexing (RFC 5761)
 `rtcp-mux`: RTP and RTCP share one socket on WebRTC legs (browsers require it),
@@ -269,9 +285,11 @@ Contact host is a placeholder), so calls set up, tear down and survive NAT.
 `channels/chan_sofia.c:11568-11660`; transport append and placeholder-Contact
 routing at `:501-589`.
 
-### WebRTC audio (browser-to-browser)
+### WebRTC audio (browser-to-browser and inbound)
 A real two-way audio call between two WSS browsers, with DTLS-SRTP + ICE-lite +
-rtcp-mux + BUNDLE wired into the SDP. Opt-in per peer with `webrtc=yes`
+rtcp-mux + BUNDLE wired into the SDP. Calls **placed to** a wss-registered
+browser (GABPBX as the SDP offerer) connect with two-way audio too, not only
+browser-originated calls. Opt-in per peer with `webrtc=yes`
 (inherited from `[general]`); a `webrtc=yes` peer fails the call rather than
 ever falling back to insecure media. Direct media is force-disabled on any
 DTLS/SRTP leg. Peer flag at `channels/chan_sofia.c:2591`/`:13173`; outbound

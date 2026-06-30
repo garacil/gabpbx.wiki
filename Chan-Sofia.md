@@ -2126,7 +2126,20 @@ sip set debug on
 sip set debug off
 sip set debug peer <name>
 sip set debug ip <addr>
+sip set debug sdp on
+sip set debug sdp off
 ```
+
+`sip set debug sdp {on|off}` is a focused SDP/ICE negotiation tracer, off by
+default and independent of the general debug. It dumps the generated offer SDP,
+the WebRTC offer-gate decision, the incoming answer SDP, and the offerer
+answer-apply path — showing the signalling of a WSS/TLS session **already
+decrypted**, which a packet capture on the wire cannot. It is the primary tool
+for diagnosing an inbound WebRTC call where GABPBX is the SDP offerer.
+
+Every `Sofia: …` debug line carries a `[from-user|to-user|callid]` transaction
+tag, so each log line is attributable to a specific SIP transaction when several
+calls are in flight.
 
 Reload:
 
