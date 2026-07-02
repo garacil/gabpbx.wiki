@@ -1,6 +1,6 @@
 # WebRTC
 
-GABPBX 1.1.2 makes `chan_sofia` a WebRTC endpoint. A browser running a
+GABPBX makes `chan_sofia` a WebRTC endpoint. A browser running a
 SIP-over-WebSocket library (for example SIP.js or JsSIP) can register, place a
 call and receive a call, with **two-way audio, two-way video, and relayed
 DataChannels**, secured by DTLS-SRTP. The implementation is self-contained: there is **no `pjproject` and
