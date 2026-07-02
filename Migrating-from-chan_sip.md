@@ -51,6 +51,36 @@ consumer, CDR record and AMI event sees `SIP/<peer>` exactly as before.
 - **`insecure=invite`** — honored, and overridable by `force_invite_auth`,
   which also raises an auditable `InsecureInviteBypass` AMI event.
 
+## DTMF parity
+
+DTMF handling matches `chan_sip` across every mode, so `dtmfmode` on a migrated
+peer behaves as it did before:
+
+- **`dtmfmode`** — `rfc2833`, `info`, `inband` and `auto` are all accepted.
+  `auto` is resolved at SDP commit: the `telephone-event` payload is advertised
+  only for RFC 2833 modes, and the negotiated mode is reflected in the channel's
+  RTP DTMF property, so runtime behavior tracks the actual answer rather than the
+  configured default. The DSP reconfigure done for `auto` is fax-safe (CNG
+  detection is preserved).
+- Inbound SIP `INFO` DTMF is parsed in both the named and numeric `Signal`
+  forms (for example `Signal=10` → `*`, `Signal=11` → `#`), including Flash.
+- `SIPDtmfMode()` re-syncs the mode mid-call, and `AST_OPTION_DIGIT_DETECT`
+  is honored — same dialplan behavior as `chan_sip`.
+
+## Per-Contact registration
+
+Registration follows RFC 3261 §10.3 per-Contact, like `chan_sip`: one AOR can
+hold several simultaneous bindings (for example a desk phone and a browser), and
+each Contact binds, refreshes and de-registers independently.
+
+- Each Contact honors its own `;expires`; a per-binding `expires=0` removes only
+  that binding, and the `200 OK` returns each binding's own expiry.
+- `sip show peer <name> detail` reports per-binding state
+  (`AVAILABLE` / `EXPIRED` / `IN-CALL`), which is useful for confirming which
+  contacts are live during cutover.
+- A call to a peer whose bindings have all expired returns `CHANUNAVAIL` instead
+  of routing to a stale binding.
+
 ## Things `chan_sofia` adds (you do not have to use them)
 
 These are off by default unless configured, so a straight swap behaves like

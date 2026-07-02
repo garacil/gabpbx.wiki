@@ -72,6 +72,10 @@ sip set debug peer <peer>
 sip set debug ip <addr>
 sip set debug sdp on
 sip set debug sdp off
+sip set debug fork on
+sip set debug fork off
+sip set debug capture <host:port>
+sip set debug file <path>
 sip show blacklist
 ```
 
@@ -90,6 +94,17 @@ Because it traces inside `chan_sofia`, it shows the signaling of a WSS or TLS
 session **already decrypted** — something a `tcpdump`/`sngrep` capture on the
 wire cannot give you. It is the first tool to reach for when an inbound WebRTC
 call (GABPBX as the SDP offerer) negotiates audio/video incorrectly.
+
+### Call-fork tracer
+
+`sip set debug fork {on|off}` is a focused tracer for parallel call forking, off
+by default and independent of the general `sip set debug`. When a single address
+of record has several bound contacts (for example a physical phone over UDP and a
+browser over WSS on the same account), a call forks a leg to each contact. The
+tracer logs each leg's creation, the selection of the answering ("winner") leg,
+and the teardown of the losing legs. It is the clearest way to follow a
+mixed-transport fork and to spot a leg being torn down against a stale or removed
+contact.
 
 ### Transaction tag on debug lines
 
@@ -151,6 +166,45 @@ tcpdump -i any -n -s 0 -w /tmp/gabpbx-rtp.pcap portrange 10000-20000
 ```
 
 Use `sngrep` for SIP ladder inspection when available.
+
+## Live SIP Capture (HEP)
+
+`chan_sofia` can export a copy of every SIP message it sends or receives —
+already decrypted, including the SDP body, and covering every transport (`udp`,
+`tcp`, `tls`, `ws`, `wss`) — to a capture sink. This gives the wire view that a
+`tcpdump` capture cannot provide for TLS or WebSocket transports, because the
+messages are exported after decryption.
+
+Two sinks are available and may be used together.
+
+Stream to a Homer / sipcapture (HEP) collector, configured in the `[general]`
+section of `sofia.conf`:
+
+```text
+[general]
+sip_capture_address = 127.0.0.1:9060
+```
+
+Write the same decrypted stream to a plain-text file:
+
+```text
+[general]
+sip_capture_file = /var/log/gabpbx/sip_capture.txt
+```
+
+Either sink can also be toggled at runtime from the CLI, without a reload:
+
+```text
+sip set debug capture <host:port>
+sip set debug file <path>
+```
+
+Read the HEP stream with an EEP/HEP-capable `sngrep` listening on the same
+address:
+
+```sh
+sngrep -L udp:127.0.0.1:9060
+```
 
 ## Build Hygiene
 

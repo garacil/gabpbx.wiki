@@ -53,6 +53,12 @@ feature list is **[[Features]]**; the WebRTC trust model is detailed in
   floor), `tls_ciphers`, `tls_verify_depth`, and a verify-date check. This
   closes the accept-any-cert MITM hole sofia-sip leaves open by default
   (`channels/chan_sofia.c:11647-11681`).
+- **Modern TLS floor by default.** `tls_min_version` defaults to **1.2**, so
+  the TLS/WSS listener negotiates TLS 1.2 or 1.3 out of the box. The former
+  1.3-only default rejected otherwise-valid endpoints that cap at TLS 1.2; the
+  1.2 floor restores that interoperability without admitting the deprecated
+  TLS 1.0/1.1, and a deployment that requires 1.3-only can still raise the floor
+  explicitly (`channels/chan_sofia.c:11647-11681`).
 - **WSS** builds its own SSL context and auto-aliases the WSS cert/ca-bundle
   files from the standard TLS material (`channels/chan_sofia.c:11611-11632`).
 

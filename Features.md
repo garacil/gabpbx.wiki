@@ -28,6 +28,24 @@ REGISTER is answered as a pure "where am I registered?" query without changing
 state. `sofia_update_peer_contacts()` and `sofia_respond_register_query()` in
 `channels/chan_sofia.c`.
 
+### Per-Contact binding lifecycle (RFC 3261 §10.3)
+Each `Contact` in a REGISTER binds, refreshes and de-registers independently: a
+binding honors its own `;expires` parameter, a per-Contact `;expires=0` removes
+just that one binding (while a full `Expires: 0` de-register clears them all), and
+the `200 OK` enumerates each surviving binding with its own granted expiry rather
+than one peer-wide value. `sip show peer <name> detail` reflects each binding's
+live state (AVAILABLE / EXPIRED / IN-CALL). Per-Contact `;expires=0` handling at
+`channels/chan_sofia.c:8434`; per-binding granted expires in the `200 OK` at
+`:10714` (and `:10665`).
+
+### Expired-binding no-route guard
+A call to a dynamic peer whose bindings have **all** expired — no re-REGISTER
+before the granted Contact expiry — returns `CHANUNAVAIL` instead of routing to a
+stale binding or the peer aggregate address, so it never half-connects to a
+device that is no longer reachable (RFC 3261 §10.3). The tri-state contact
+selector distinguishes "no contacts" from "all expired". Guard at
+`channels/chan_sofia.c:6468-6477`.
+
 ### Connection-oriented binding flow-close (RFC 5626)
 A connection-oriented binding (WSS / WS / TLS / TCP) is dropped promptly when its
 underlying connection closes, instead of lingering until the SIP registration
@@ -211,6 +229,25 @@ cannot. Every `Sofia: …` debug line also carries a `[from-user|to-user|callid]
 transaction tag so each line is attributable to one SIP transaction. Detail in
 **[[Operations]]**.
 
+### Live decrypted SIP capture (HEP + file)
+Every SIP message on any transport (udp / tcp / tls / ws / wss), SDP included, can
+be exported **already decrypted** for diagnostics. `sip_capture_address` streams
+each message as HEP (UDP) to a Homer/sipcapture server — read it with
+`sngrep -H udp:HOST:PORT` — with the HEP version taken from `sip_capture_hep`
+(default 3); `sip_capture_file` appends the same plain-text stream to a file.
+Both have runtime equivalents, `sip set debug capture <host:port>` and
+`sip set debug file <path>` (each with an `off` form). Applied through the
+transport layer's `TPTAG_CAPT` / `TPTAG_DUMP`. `channels/chan_sofia.c:15919-15934`
+and `:17113-17142`. Detail in **[[Operations]]**.
+
+### ICE and fork tracers (`rtp set debug ice`, `sip set debug fork`)
+Two further focused, default-off tracers for WebRTC diagnostics. `rtp set debug
+ice on` logs each ICE latch and nomination, DTLS records dropped because their
+source is not the latched peer, and receive errors — pure logging, no datapath
+change (`res/res_rtp_gabpbx.c`). `sip set debug fork on` logs the mixed
+UDP+WebSocket fork / binding lifecycle and correlates to the ICE log by the
+`rtp=%p` pointer (`channels/chan_sofia.c:258`). Detail in **[[Operations]]**.
+
 ### Local anti-abuse SIP blacklist
 Counts and bans abusive source IPs (failed-auth probes, malformed requests,
 unknown-peer REGISTERs) to blunt brute-force and scanning.
@@ -246,9 +283,14 @@ Detail in **[[WebRTC]]**.
 
 ### WebRTC ICE-lite STUN responder (RFC 8445)
 A dependency-free ICE-lite agent — no `pjproject`, no `libnice`. GABPBX is
-permanently the controlled lite agent: it answers STUN binding checks, learns
-the peer from the authenticated check, and latches the nominated pair on
-USE-CANDIDATE. The responder is armed before the offer leaves the wire so a
+permanently the controlled lite agent: it answers STUN binding checks, learns the peer from each integrity-authenticated
+connectivity check, and **latches the active media tuple on every such check** —
+not only on the nominated (USE-CANDIDATE) pair. Latching on each authenticated
+check keeps the single live tuple pinned to the source the browser is actually
+sending from, which eliminates the intermittent one-way / multi-second-gap audio
+(and offerer-inbound deaf calls) a nominated-pair-only latch caused; USE-CANDIDATE
+additionally marks the pair complete and arms the active DTLS handshake (RFC 8445
+§7.3.1 / RFC 7675). `ice_handle_stun()` at `res/res_rtp_gabpbx.c:1699`. The responder is armed before the offer leaves the wire so a
 browser's first checks are never dropped. When GABPBX is the offerer and the
 answering full agent also picks the controlled role (so neither end would
 nominate), GABPBX returns **`487 Role Conflict`** to an authenticated
@@ -303,6 +345,16 @@ its own DTLS/ICE/fingerprint. Video runs on its own separate transport
 Non-BUNDLE `m=video` block at `channels/sofia/sofia_sdp.c:386-491`; offerer
 provision and answerer accept in the same file.
 
+### WebRTC video over a bundled transport (RFC 8843 max-bundle)
+The per-peer / `[general]` option `webrtc_video_bundle` (default `no`, requires
+`webrtc=yes`) carries video on the **same** ICE/DTLS transport as audio instead of
+a separate one, matching browsers that offer max-bundle: a single `a=mid`-tagged
+transport, one DTLS association, payload-type demux, and an RTP MID header
+extension (RFC 8285) to attribute each packet to the audio or video m-line. With
+the option off, video keeps its own separate transport (above) and the offer is
+byte-identical. `peer->webrtc_video_bundle` at `channels/chan_sofia.c:3564`; SDP
+emission and demux in `channels/sofia/sofia_sdp.c`. Detail in **[[WebRTC]]**.
+
 ### Opus with passthrough-correctness fixes
 Opus (RFC 7587, 48 kHz, stereo, `useinbandfec`) is offered and answered, and a
 both-Opus call relays with no transcoding. Three core gaps that garbled
@@ -337,6 +389,18 @@ All standard modes per peer: `rfc2833` (default, telephone-event), `info`,
 negotiated codec's PT, `relaxdtmf` loosens detection on poor lines, and
 `SIPDtmfMode` switches mode mid-call. `dtmfmode` config at
 `channels/chan_sofia.c:2551-2555`.
+
+### DTMF negotiated-mode parity (chan_sip)
+The RTP engine's DTMF property tracks the **negotiated** mode, not only the
+configured one: a separate runtime mode (`dtmf_effective`) is derived from the
+offer/answer and applied as `AST_RTP_PROPERTY_DTMF`, so `telephone-event` is
+advertised in SDP only for RFC 2833-capable modes, and `dtmfmode=auto` resolves
+to RFC 2833 or inband at SDP-commit. The auto re-resolve reconfigures the DSP
+fax-safely — it never frees a DSP under a live owner, preserving fax/CNG
+detection. Inbound SIP INFO carrying a numeric `Signal=` is parsed to the
+correct digit, `SIPDtmfMode()` re-syncs the mode mid-call, and
+`AST_OPTION_DIGIT_DETECT` set/queryoption is honored. `pvt->dtmf_effective` and
+`sofia_dtmf_reconfigure()` at `channels/chan_sofia.c:1977-2035`.
 
 ### RFC 7983 packet demux
 On a WebRTC leg the one muxed socket carries STUN, DTLS and (S)RTP/RTCP

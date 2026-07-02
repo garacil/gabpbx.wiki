@@ -6,11 +6,11 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.3.5**. It completes `chan_sofia` as a broad,
-production-grade, drop-in replacement for `chan_sip`, and adds **two-way WebRTC
-media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux and BUNDLE — so a
-browser can register, call and be called over secure WebSocket with audio and
-video, no `pjproject` and no `libnice` in the tree.
+The current release is **GABPBX 1.4.0**. It completes `chan_sofia` as a broad,
+production-grade, drop-in replacement for `chan_sip`, and delivers reliable
+**two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux and
+BUNDLE — so a browser can register, call and be called over secure WebSocket
+with audio and video, no `pjproject` and no `libnice` in the tree.
 
 ## The headline: `chan_sofia`
 
@@ -35,6 +35,33 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.4.0
+
+- **Reliable WebRTC audio.** The ICE media tuple is now latched on every
+  integrity-authenticated connectivity check, not only the nominated pair,
+  removing intermittent one-way audio and the 10–20 s startup gap and making
+  inbound calls to a browser come up cleanly (RFC 8445 / RFC 7675). See
+  **[[WebRTC]]**.
+- **Bundled WebRTC video.** A new option `webrtc_video_bundle` (per-peer and
+  `[general]`, default off, requires `webrtc=yes`) carries audio and video over a
+  single ICE/DTLS transport with payload-type demux and the RTP MID header
+  extension (RFC 8843 max-bundle, RFC 8285). See **[[WebRTC]]**.
+- **Per-Contact registration.** Each Contact in a REGISTER now binds, refreshes
+  and de-registers independently with its own `;expires` (RFC 3261 §10.3), and a
+  call to a peer whose bindings have all expired returns `CHANUNAVAIL` instead of
+  routing to a stale binding. See **[[Chan-Sofia]]**.
+- **DTMF parity with `chan_sip`.** The negotiated DTMF mode is reflected end to
+  end: telephone-event is advertised only for RFC 2833 modes, `dtmfmode=auto`
+  resolves at SDP commit with a fax-safe detector reconfigure, and inbound SIP
+  INFO signals are parsed. See **[[Features]]**.
+- **TLS 1.2 accepted by default.** `tls_min_version` now defaults to TLS 1.2
+  (1.2 and 1.3) instead of 1.3-only, so endpoints that cap at TLS 1.2 connect.
+  See **[[Security]]**.
+- **Live decrypted SIP capture.** `sip_capture_address` streams every decrypted
+  SIP message (udp/tcp/tls/ws/wss, with SDP) as HEP to a Homer/sipcapture
+  server, `sip_capture_file` writes the same to a text file, and `rtp set debug
+  ice` / `sip set debug fork` add targeted tracers. See **[[Operations]]**.
 
 ## What is new in 1.3.5
 

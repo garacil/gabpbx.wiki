@@ -31,6 +31,7 @@ catalogue is **[[Features]]**; the security model is **[[Security]]**.
 | Connectivity | ICE-lite STUN responder | RFC 8445 | `res/res_rtp_gabpbx.c:1265` |
 | One socket per stream | rtcp-mux | RFC 5761 | `channels/sofia/sofia_sdp.c:268` |
 | Multiplexed media | BUNDLE + a=mid | RFC 8843 | `channels/sofia/sofia_sdp.c:359` |
+| RTP stream identification | MID header extension | RFC 8285 | `channels/sofia/sofia_sdp.c` |
 | Packet demux | STUN / DTLS / SRTP by first byte | RFC 7983 | `res/res_rtp_gabpbx.c:1732` |
 | Audio codec | Opus | RFC 7587 | `channels/sofia/sofia_sdp.c:172` |
 | DataChannel transport | SCTP over DTLS | RFC 8831 | `channels/sofia/sofia_datachannel.c` |
@@ -94,9 +95,21 @@ GABPBX is permanently the **controlled, lite** ICE agent
 (`res/res_rtp_gabpbx.c:1265`, role `AST_RTP_ICE_ROLE_CONTROLLED`). It does not
 gather candidates or send checks; it answers the browser's STUN binding
 requests, learns the peer transport address from the first authenticated check,
-and latches the nominated pair on USE-CANDIDATE. The STUN responder is armed in
+and **latches the media send tuple on every authenticated check** (re-affirmed
+when a pair is nominated with USE-CANDIDATE). The STUN responder is armed in
 `sofia_webrtc_provision_offer` **before** the offer leaves the wire, so the
 browser's earliest connectivity checks are never dropped into a dead window.
+
+**Immediate media latch (RFC 8445 §7.3.1 / RFC 7675).** GABPBX latches the media
+return path on **every integrity-authenticated connectivity check**, not only on
+the nominated (`USE-CANDIDATE`) pair. Because the responder is armed before the
+offer leaves the wire, the very first authenticated STUN binding request from the
+browser fixes where media is sent, and each subsequent authenticated check
+re-affirms it. This removes the intermittent one-way audio and the multi-second
+gap before audio flowed that could occur while waiting for nomination, and it is
+what makes a call **placed to** a browser (GABPBX as offerer) reliably two-way
+rather than coming up deaf. Nomination is still honoured when it arrives, but it
+is no longer a precondition for media to flow.
 
 **Role-conflict repair (RFC 8445 §6.1.1 / §7.3.1.1 / §7.2.5.1).** When GABPBX
 is the offerer, the browser *answers* the offer — and a full agent answering can
@@ -169,6 +182,18 @@ DTLS/ICE is torn down cleanly, and a failure to set up the video media instance
 never takes the audio call down with it — the call continues as audio-only
 instead of dropping.
 
+### 7a. Video bundled on the audio transport (`webrtc_video_bundle`)
+
+Modern browsers negotiate **max-bundle** (RFC 8843): all media on a single
+ICE/DTLS transport. `webrtc_video_bundle` (per peer or `[general]`, default
+**off**, requires `webrtc=yes`) makes GABPBX carry video on the **same** ICE/DTLS
+transport as the audio instead of on its own port. Audio and video then share one
+connectivity check and one DTLS association; the two streams are separated by
+**payload-type demux** and tagged with the RTP **MID header extension** (RFC 8285)
+so each packet is attributed to its `a=mid`. Left at its default (off), video
+keeps its own transport exactly as described in §7, so existing deployments are
+byte-for-byte unchanged until the option is set.
+
 ### 8. Opus passthrough
 
 A both-Opus call passes through with no transcoding. The three fixes that made
@@ -234,6 +259,8 @@ wssbindport=8089
 
 ; default new peers to WebRTC (or set per peer)
 webrtc=yes
+; carry WebRTC video on the audio ICE/DTLS transport (max-bundle); needs webrtc=yes
+webrtc_video_bundle=yes
 ; relay browser-to-browser DataChannels (needs a usrsctp build)
 datachannel=yes
 
@@ -284,6 +311,18 @@ a peer disables DTLS for it entirely.
   decision, the **incoming answer SDP** and the offerer answer-apply path —
   showing the signaling of a WSS/TLS session **already decrypted**, which a
   packet capture on the wire cannot give you. See **[[Operations]]**.
+- `rtp set debug ice on` traces the ICE responder — each authenticated check, the
+  latch and nomination decisions, and any dropped or fingerprint-failed record —
+  and `sip set debug fork on` traces a single INVITE forked across mixed
+  transports (for example one account registered from a udp phone and a wss
+  browser at the same time), which is the main window into a mixed UDP+WSS fork.
+  Both are off by default.
+- To read the full decrypted SIP exchange (including SDP) off a live WSS/TLS
+  session, `chan_sofia` can stream every message as HEP to a Homer/sipcapture
+  server with `sip_capture_address` (read it with `sngrep -H udp:HOST:PORT`) or
+  write it to a plain-text file with `sip_capture_file`; the same can be toggled
+  at runtime with `sip set debug capture <host:port>` / `sip set debug file
+  <path>`. See **[[Operations]]** for the capture facility.
 - A WSS browser that refreshes or reconnects has its old binding dropped promptly
   on the WebSocket close (RFC 5626 flow-close); set `flowclose_emit_unregister=yes`
   if you want an AMI `PeerStatus` / BLF / `regexten` unregister to fire on each

@@ -794,19 +794,25 @@ that is a code feature request, not only a configuration change.
 
 ### TLS Hardening
 
-The TLS listener accepts three optional hardening knobs. Each is off by default, so
-leaving it unset keeps Sofia-SIP's own default with no change in behaviour:
+The TLS listener accepts three optional hardening knobs. `tls_ciphers` and
+`tls_verify_depth` are off by default, so leaving them unset keeps
+Sofia-SIP's own default with no change in behaviour; `tls_min_version`
+defaults to `1.2` (see below).
 
 ```ini
 [general]
-tls_min_version  = 1.2                       ; minimum TLS version: 1.0, 1.1, 1.2 or 1.3
+tls_min_version  = 1.2                       ; minimum TLS version: 1.0, 1.1, 1.2 or 1.3 (default 1.2)
 tls_ciphers      = ECDHE+AESGCM:!aNULL:!MD5  ; OpenSSL cipher list
 tls_verify_depth = 3                         ; maximum peer certificate chain depth
 ```
 
-- `tls_min_version` enables that version **and every higher one** (TLS 1.3 is always
-  available). For example `1.2` refuses TLS 1.0 and TLS 1.1 handshakes — an
-  `openssl s_client -tls1_1` attempt is rejected with a protocol-version alert.
+- `tls_min_version` sets the minimum accepted TLS version and enables that
+  version **and every higher one**. It **defaults to `1.2`** (TLS 1.2 and TLS
+  1.3 accepted, TLS 1.0 and TLS 1.1 refused) — an `openssl s_client -tls1_1`
+  attempt is rejected with a protocol-version alert. Set `1.0` or `1.1` only
+  to interoperate with legacy endpoints that cannot negotiate TLS 1.2.
+  (Earlier builds defaulted to TLS 1.3 only, which rejected endpoints that
+  cap at TLS 1.2.)
 - `tls_ciphers` is passed verbatim to OpenSSL; the default is
   `!eNULL:!aNULL:!EXP:!LOW:!MD5:ALL:@STRENGTH`.
 - `tls_verify_depth` bounds the certificate chain length (Sofia-SIP default is 2) and
@@ -989,6 +995,31 @@ Behavior:
 - Requested expiry above `maxexpiry` can be capped.
 - Expiry `0` unregisters.
 - Registration state can be saved through realtime.
+
+### Per-Contact registration (RFC 3261 §10.3)
+
+Each `Contact` in a REGISTER is an independent binding, so a peer that
+registers several devices under one account is handled per the RFC 3261 §10.3
+registrar rules:
+
+- Each Contact binds, refreshes and de-registers on its own. A REGISTER that
+  carries one Contact does not disturb the peer's other bindings.
+- Each binding honours **its own** `;expires` Contact parameter (falling back
+  to the request `Expires` header, then `defaultexpiry`), clamped to
+  `minexpiry`/`maxexpiry`.
+- `expires=0` on a single Contact removes **only that binding**; the peer's
+  other contacts stay registered. A `Contact: *` with `Expires: 0` clears
+  them all.
+- The `200 OK` echoes back each surviving binding with its own remaining
+  expiry.
+
+`sip show peer <name> detail` reflects the per-binding state — `AVAILABLE`
+for a live binding, `EXPIRED` for one past its expiry, and `IN-CALL` while a
+binding carries an active call.
+
+**All-expired no-route guard.** A call placed to a peer whose bindings have
+**all** expired returns `CHANUNAVAIL` instead of being routed to a stale
+binding, so a call is never forked into a contact that is known to be gone.
 
 Outbound registration is also supported through register-style peers. Related
 retry controls:
@@ -1552,6 +1583,36 @@ translator and runtime CLI:
 ```text
 *CLI> opus show
 ```
+
+### DTMF handling (`dtmfmode`, chan_sip parity)
+
+`dtmfmode` selects how DTMF digits are carried, and `chan_sofia` follows
+`chan_sip` semantics end to end:
+
+```ini
+dtmfmode=auto        ; rfc2833 | info | inband | auto
+```
+
+- **`rfc2833`** — out-of-band telephone-event (RFC 4733/2833). The
+  `telephone-event` payload is offered in SDP **only** for the RFC 2833 modes
+  (`rfc2833`, and the RFC 2833 branch of `auto`); `info` and `inband` do not
+  advertise it. The negotiated RTP DTMF property (`AST_RTP_PROPERTY_DTMF`) is
+  set to the mode actually negotiated for the call, which can differ from the
+  configured value.
+- **`info`** — DTMF is carried in SIP `INFO`. Inbound `INFO` bodies are parsed
+  in both the `application/dtmf-relay` and numeric forms, including the numeric
+  `Signal=` values (`10` → `*`, `11` → `#`, `12`-`15` → `A`-`D`) and a `Flash`
+  signal.
+- **`inband`** — in-band tone detection through the GABPBX DSP.
+- **`auto`** — resolved at SDP commit: if the far end offered
+  `telephone-event` the call uses RFC 2833, otherwise it falls back to in-band
+  DSP detection. The DSP is reconfigured in place when the mode is resolved,
+  without being freed under a live call, so a fax tone (CNG) already being
+  detected is preserved.
+
+The `SIPDtmfMode()` dialplan application re-syncs the DTMF mode on a live
+channel, and `AST_OPTION_DIGIT_DETECT` (used by applications that toggle digit
+detection at runtime) is honoured.
 
 ## SRTP And Encryption
 
@@ -2128,6 +2189,10 @@ sip set debug peer <name>
 sip set debug ip <addr>
 sip set debug sdp on
 sip set debug sdp off
+sip set debug fork on
+sip set debug fork off
+sip set debug capture <host:port>
+sip set debug file <path>
 ```
 
 `sip set debug sdp {on|off}` is a focused SDP/ICE negotiation tracer, off by
@@ -2140,6 +2205,44 @@ for diagnosing an inbound WebRTC call where GABPBX is the SDP offerer.
 Every `Sofia: …` debug line carries a `[from-user|to-user|callid]` transaction
 tag, so each log line is attributable to a specific SIP transaction when several
 calls are in flight.
+
+### Live SIP capture and low-level tracers
+
+Beyond `sip set debug sdp`, `chan_sofia` can stream a **decrypted** copy of
+every SIP message it sends or receives — over any transport (`udp`/`tcp`/`tls`/
+`ws`/`wss`), SDP included — to an external capture server, and adds two focused
+low-level tracers. All are off by default.
+
+**Decrypted SIP capture (HEP / file).** Point `chan_sofia` at a Homer /
+sipcapture (HEP) collector, or at a plain file, in `[general]`:
+
+```ini
+[general]
+sip_capture_address = 127.0.0.1:9060                 ; stream every SIP message as HEP
+sip_capture_file    = /var/log/gabpbx/sip-trace.txt  ; or write the same to a file
+```
+
+The stream carries the messages already decrypted, so a TLS/WSS session that a
+wire capture cannot read is visible in full; read the HEP stream with a
+HEP-capable viewer, e.g. `sngrep -H udp:127.0.0.1:9060`. Both can also be set
+at runtime:
+
+```text
+sip set debug capture <host:port>   ; start / redirect the HEP stream
+sip set debug file <path>           ; write decrypted SIP to a file
+```
+
+**Low-level tracers** (default off):
+
+```text
+rtp set debug ice        ; ICE connectivity-check / candidate / DTLS trace (WebRTC media)
+sip set debug fork on     ; parallel-fork per-leg lifecycle trace
+sip set debug fork off
+```
+
+`rtp set debug ice` traces ICE connectivity checks and DTLS setup, and
+`sip set debug fork` traces the per-leg lifecycle when an outbound INVITE is
+forked to several contacts.
 
 Reload:
 
