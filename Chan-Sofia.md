@@ -2245,11 +2245,23 @@ sip set debug file <path>           ; write decrypted SIP to a file
 rtp set debug ice        ; ICE connectivity-check / candidate / DTLS trace (WebRTC media)
 sip set debug fork on     ; parallel-fork per-leg lifecycle trace
 sip set debug fork off
+sip set debug dtmf on     ; log each received DTMF digit
+sip set debug dtmf off
 ```
 
 `rtp set debug ice` traces ICE connectivity checks and DTLS setup, and
 `sip set debug fork` traces the per-leg lifecycle when an outbound INVITE is
 forked to several contacts.
+
+`sip set debug dtmf on` logs a `NOTICE` line for every DTMF digit `chan_sofia`
+receives on a call — whether it arrives as RFC 2833 / `telephone-event`, in a SIP
+`INFO`, or inband — to the CLI and the messages log, the way `chan_sip` did. It is
+off by default and is a handy way to confirm IVR keypresses and feature-code entry
+without a packet capture:
+
+```text
+NOTICE ... sofia_read: Sofia: DTMF '5' received via RFC2833 on SIP/phone100-00000012
+```
 
 Reload:
 

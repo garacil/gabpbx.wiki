@@ -6,12 +6,14 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.4.2**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.5.0**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
 hold and resume over secure WebSocket with audio and video, no `pjproject` and
-no `libnice` in the tree.
+no `libnice` in the tree. 1.5.0 adds **video bridging between a legacy SIP video
+phone and a WebRTC leg** (H.264 passthrough), RFC 3264 **o= version stickiness**,
+and **DTMF logging**.
 
 ## The headline: `chan_sofia`
 
@@ -36,6 +38,31 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.5.0
+
+- **Video between a legacy SIP video phone and a WebRTC leg.** A SIP phone that
+  offers H.264 (RTP/AVP) can now exchange two-way video with a browser leg, with
+  no transcoding. The answer sent to the caller is narrowed to the video codec
+  the far/bridge leg actually negotiated (RFC 3264 §6): codecs the far leg cannot
+  produce are dropped instead of merely reordered, so the caller does not lock its
+  video onto a payload type the peer will never send. H.264 `a=fmtp`
+  (`profile-level-id` / `packetization-mode`, RFC 6184 §8.2.2) is relayed and, when
+  the two sides cannot agree, video fails closed to audio rather than sending a
+  stream the peer drops. The intersection is SDP-only — no channel format state is
+  mutated mid-call — and a keyframe request crosses the bridge in both directions
+  (SIP INFO `picture_fast_update` ⇄ RTCP PLI/FIR, RFC 5168/4585/5104). The INFO
+  answer is now bound to its own transaction (`NUTAG_WITH_THIS`), removing a
+  ~32-second Timer-F cut. See **[[WebRTC]]**.
+- **SDP o= version stickiness (RFC 3264 §8).** A re-offer that repeats the same
+  session origin with an unchanged (`<=`) version is treated as a no-op, so a
+  learned symmetric-RTP remote address survives an `UPDATE`/re-INVITE — matching
+  `chan_sip` `process_sdp_o` and preserving audio across NAT keepalive re-offers.
+  The `ignoresdpversion` option is honoured (default `no`).
+- **DTMF logging.** `sip set debug dtmf on|off` logs every received DTMF digit
+  (RFC 2833/telephone-event, SIP INFO, or inband) to the CLI and the messages log,
+  the way `chan_sip` did — useful when diagnosing IVR and feature-code entry.
+  Default off. See **[[Chan-Sofia]]**.
 
 ## What is new in 1.4.2
 

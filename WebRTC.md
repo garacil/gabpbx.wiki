@@ -281,6 +281,42 @@ Only implemented feedback is advertised (no REMB or transport-cc), plain
 non-WebRTC video sections gain no feedback lines, and both feedback directions
 fail closed if the SRTP context is unavailable.
 
+## 11. Video across to a legacy SIP video phone (1.5.0)
+
+The WebRTC video work above assumed both legs were browsers (H.264/VP8). A plain
+SIP video phone on `RTP/AVP` — one that offers, say, H.264 alongside H.263-1998 —
+exposed a passthrough gap: because `chan_sofia` does **not** transcode video, the
+answer sent back to that caller has to be the intersection of what it offered with
+what the far/bridge leg actually negotiated. Previously the caller-leg answer kept
+the caller's full offered video set (and could list a codec the browser cannot
+produce first), so the phone locked its video onto a payload type the WebRTC peer
+never sent, and video went black in both directions while audio was fine.
+
+1.5.0 closes this for the passthrough case (RFC 3264 §6):
+
+- **The answer is narrowed to the far leg's negotiated video.** When the bridged
+  peer answered with, e.g., H.264 only, the caller's answer lists H.264 only —
+  codecs the far leg cannot produce are **dropped**, not just reordered, so the
+  phone cannot lock onto an unsupported payload type. If there is no common video
+  codec, video **fails closed** to audio rather than emitting a stream the peer
+  will drop.
+- **H.264 `a=fmtp` is carried across.** `profile-level-id` and
+  `packetization-mode` (RFC 6184 §8.2.2) are matched and relayed; a
+  `packetization-mode` mismatch is disqualifying (FU-A vs Single-NAL are not
+  interchangeable), while an absent profile is treated leniently.
+- **No mid-call channel-state mutation.** The intersection is applied only to the
+  SDP being emitted; the channel's native-format set is left untouched, so the fix
+  cannot ripple into a re-INVITE storm on the far leg.
+- **Keyframes cross the bridge.** A picture-loss indication from either transport
+  is translated to the other — SIP `INFO` `picture_fast_update` (RFC 5168) ⇄ RTCP
+  PLI/FIR — so the newly bridged video repaints promptly. The `INFO` answer is
+  bound to its own transaction (`NUTAG_WITH_THIS`), which also removed a spurious
+  ~32-second call teardown (Timer-F on an unanswered `INFO`).
+
+The browser side is unchanged; this only affects how the **non-WebRTC** caller
+leg's answer is built. Browser-to-browser video (the 1.4.x behaviour) is
+unaffected.
+
 ## Turning it on
 
 WebRTC is **opt-in per peer** with `webrtc=yes`, which is inherited from
