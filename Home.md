@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.5.0**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.5.1**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -38,6 +38,15 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.5.1
+
+- **`sip reload` no longer falsely refused on `tls_min_version`.** On a config with no explicit
+  `tls_min_version=` line, the reload check compared the running effective default (TLS 1.2) against an
+  empty scratch default and reported a phantom listener change, refusing every `sip reload` with
+  `listener config changed (tls_min_version)` until a full restart. The scratch now seeds the same
+  effective default (shared with the load path so the two cannot drift), while a genuine change such as
+  `tls_min_version=1.3` is still correctly detected as requiring a restart.
 
 ## What is new in 1.5.0
 
