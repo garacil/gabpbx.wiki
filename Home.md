@@ -6,11 +6,12 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.4.0**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.4.2**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
-**two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux and
-BUNDLE — so a browser can register, call and be called over secure WebSocket
-with audio and video, no `pjproject` and no `libnice` in the tree.
+**two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
+BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
+hold and resume over secure WebSocket with audio and video, no `pjproject` and
+no `libnice` in the tree.
 
 ## The headline: `chan_sofia`
 
@@ -35,6 +36,34 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.4.2
+
+- **WebRTC call hold/resume works end to end.** Pressing Hold on a WebRTC phone
+  no longer tears the call down, and **video resumes by itself on unhold, exactly
+  like audio** — in every combination of WebRTC and desk-phone endpoints, on
+  either side of the call. Five fixes: the SDP answer now mirrors the offered
+  per-media direction (RFC 3264 §6.1); answers mirror **every** offered m-line
+  using the current offer/answer transaction role (RFC 3264 §6); the fork-winner
+  handover preserves the SDP stream identity (`cname`/`msid`, RFC 7022/8830);
+  negotiated video payload types survive renegotiation (RFC 3264 §8.3.2); and
+  **RTCP keyframe feedback (PSFB PLI/FIR, RFC 4585/5104)** is implemented end to
+  end — advertised as `a=rtcp-fb`, relayed across the bridge, and transmitted
+  SRTCP-protected over the ICE-selected tuple. See **[[WebRTC]]**.
+
+## What is new in 1.4.1
+
+- **WebRTC fork-winner media fix.** When a call forks to an extension registered
+  from both a browser (wss) and a desk phone (udp) and the browser answers first,
+  the call now carries two-way audio and video (previously the winning leg's DTLS
+  never completed because stale media descriptors starved its socket). See
+  **[[WebRTC]]**.
+- **Native peer-to-peer SIP text messaging.** An out-of-dialog `MESSAGE` between
+  two registered users is delivered to the recipient's live devices, resolved
+  through the same auto-created hint namespace as BLF and fanned out to every
+  registered contact (RFC 3428). New option `message_autorelay` (default on);
+  the `message_context` dialplan route remains available as a fallback. See
+  **[[Features]]**.
 
 ## What is new in 1.4.0
 

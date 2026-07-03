@@ -2005,14 +2005,21 @@ to the channel as a text frame (so `SendText()` / `ReceiveText`-style flows beha
 `chan_sip`), and `SofiaSendMessage` on a live channel sends one in dialog.
 
 **Out-of-dialog messages** (standalone instant messages, not tied to a call) are
-**opt-in**: set `message_context` and an inbound out-of-dialog `MESSAGE` is routed to that
-dialplan context, with the messaged user as the extension. Without a `message_context`
-(neither per-peer nor `[general]`), an out-of-dialog `MESSAGE` is answered `405 Method Not
-Allowed`.
+**relayed natively between registered users by default** (1.4.1,
+`message_autorelay=yes`): the sender is authenticated by digest, the target
+extension is resolved through the auto-created hint namespace (the same one BLF
+uses), and the message is fanned out to **every** registered contact of the
+target peer — request-URI built per contact, Path and learned NAT source
+honored. The sender gets `202 Accepted` when at least one contact was reached,
+`480 Temporarily Unavailable` when none. If the target does not resolve to a
+local peer, the message falls back to `message_context` dialplan routing; with
+`message_autorelay=no`, everything routes through `message_context` as before.
+Without either, an out-of-dialog `MESSAGE` is answered `405 Method Not Allowed`.
 
 ```ini
 [general]
-message_context = sipmessages   ; default context for inbound out-of-dialog MESSAGE
+message_autorelay = yes         ; native user-to-user MESSAGE relay (default yes)
+message_context = sipmessages   ; fallback context for inbound out-of-dialog MESSAGE
 
 [1001]
 type = friend

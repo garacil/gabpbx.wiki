@@ -19,6 +19,11 @@ catalogue is **[[Features]]**; the security model is **[[Security]]**.
 - **Opus** passes through both-Opus calls without transcoding.
 - Two browsers can open a **DataChannel** and exchange text or binary messages
   relayed back-to-back through GABPBX.
+- **Hold and resume work like on a desk phone** (1.4.2): either side can hold —
+  the held party hears music on hold — and on unhold **audio and video both
+  return by themselves**, driven by RTCP keyframe feedback (PSFB PLI/FIR).
+- A call **forked** to an extension registered from both a browser (wss) and a
+  desk phone (udp) carries full two-way media whichever contact answers (1.4.1).
 - Setup, teardown and NAT survival all route correctly back over the accepted
   WebSocket.
 
@@ -237,6 +242,44 @@ the usrsctp build, or with `datachannel=no`, an offered datachannel m-line is
 simply port-0 rejected and audio/video are unaffected. Implementation:
 `channels/sofia/sofia_datachannel.c` plus the engine DTLS-appdata seam in
 `main/rtp_engine.c` / `res/res_rtp_gabpbx.c`.
+
+### 10. Hold, resume and keyframe feedback (1.4.2)
+
+WebRTC stacks validate SDP strictly (JSEP, RFC 8829), so hold — a routine
+re-INVITE for a desk phone — needs the answer to be exactly right, and video
+needs an RTCP feedback loop to recover after it. `chan_sofia` implements the
+whole chain:
+
+- **The answer direction mirrors the offer (RFC 3264 §6.1).** A hold offer
+  (`a=sendonly`) is answered `a=recvonly`, `inactive` is mirrored back, and a
+  resume (`sendrecv`) restores `sendrecv` — per media stream, staged during SDP
+  parsing and committed only after every reject gate passes, so a rejected
+  re-INVITE leaves the negotiated direction untouched.
+- **The answer mirrors every offered m-line (RFC 3264 §6).** A mid-call
+  re-INVITE swaps the offer/answer roles, so parsing and generation carry the
+  *current transaction* role: the answer reproduces the offer's m-lines in
+  order (audio, video, datachannel — declined ones at port 0) even on the leg
+  GABPBX originally made the offer to. Browsers reject an answer with missing
+  m-lines with `488`; this is what made hold from the answered side fail.
+- **Renegotiation is stable.** The negotiated video payload type is preserved
+  across re-INVITEs when the new offer still includes it (RFC 3264 §8.3.2), and
+  the SDP stream identity (`cname`, `msid`) persists for the whole dialog —
+  including across a fork-winner handover (RFC 7022, RFC 8830) — so the browser
+  keeps its remote track instead of seeing a new stream mid-call.
+- **Keyframe feedback (RFC 4585 / RFC 5104).** When a receiver is (re)created —
+  the unhold case — it requests a fresh keyframe with an RTCP PSFB **PLI**
+  (or **FIR**). GABPBX advertises `a=rtcp-fb:<pt> nack pli` and
+  `a=rtcp-fb:<pt> ccm fir` on WebRTC video sections, understands inbound PLI and
+  FIR (surfaced from the rtcp-mux demultiplexer as a video-update indication),
+  relays the indication across the bridge to the other call leg, and transmits
+  an **SRTCP-protected PLI** to that leg's browser over the ICE-selected RTP
+  tuple (rtcp-mux aware), targeting the learned remote video SSRC and throttled
+  against keyframe-request storms. The far encoder emits a keyframe and video
+  repaints — which is why unhold now restores video as instantly as audio.
+
+Only implemented feedback is advertised (no REMB or transport-cc), plain
+non-WebRTC video sections gain no feedback lines, and both feedback directions
+fail closed if the SRTP context is unavailable.
 
 ## Turning it on
 

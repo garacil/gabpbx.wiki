@@ -149,6 +149,16 @@ Sends and receives SIP instant messages independent of a call; inbound routes
 to a `message_context`, outbound from the dialplan or AMI.
 `channels/sofia/sofia_message.c`.
 
+### Peer-to-peer text messaging relay (1.4.1)
+An out-of-dialog `MESSAGE` from one registered user to another is delivered
+natively (RFC 3428): the sender is authenticated by digest, the target
+extension is resolved through the same auto-created hint namespace as BLF, and
+the message is fanned out to **every** registered contact of the target peer
+(request-URI per contact, Path and NAT source honored), returning `202
+Accepted` on relay or `480` when no binding is reachable. Enabled by default
+with `message_autorelay=yes`; set `no` to route through `message_context`
+dialplan handling only. `channels/sofia/sofia_message.c`.
+
 ### Inbound SUBSCRIBE/NOTIFY routing
 Accepts event-package subscriptions and routes each to the right handler —
 message-summary to MWI, dialog/dialog-info/presence to presence — rejecting
@@ -402,11 +412,35 @@ correct digit, `SIPDtmfMode()` re-syncs the mode mid-call, and
 `AST_OPTION_DIGIT_DETECT` set/queryoption is honored. `pvt->dtmf_effective` and
 `sofia_dtmf_reconfigure()` at `channels/chan_sofia.c:1977-2035`.
 
+### Hold / resume with strict SDP offer-answer (1.4.2)
+Call hold works from any endpoint, WebRTC included. The SDP answer mirrors the
+offered per-media direction (RFC 3264 §6.1: `sendonly`→`recvonly`,
+`inactive`→`inactive`) and reproduces **every** offered m-line in offer order
+(RFC 3264 §6, declined streams at port 0) using the *current* offer/answer
+transaction role — so strict JSEP endpoints accept the answer instead of
+dropping the call with 488. Direction is staged at parse and committed only
+past the reject gates; negotiated video payload types and the SDP stream
+identity (`cname`/`msid`) persist across renegotiation and fork-winner
+handover. `sofia_generate_sdp(..., is_answer)` / `sofia_parse_sdp(...,
+current_offer)` in `channels/sofia/sofia_sdp.c`.
+
+### RTCP keyframe feedback — PSFB PLI/FIR (RFC 4585 / RFC 5104) (1.4.2)
+WebRTC video sections advertise `a=rtcp-fb: nack pli` and `ccm fir`; inbound
+PSFB PLI (FMT 1) and FIR (FMT 4) — and the legacy PT 192 FUR — become a
+video-update indication that is relayed across the bridge, and the far leg
+transmits an SRTCP-protected PLI over the ICE-selected RTP tuple to its
+browser, targeting the learned remote video SSRC and throttled against
+keyframe storms. This is what makes video recover instantly after unhold and
+after receiver restarts. Only implemented feedback is advertised; both
+directions fail closed without an SRTP context. `ast_rtp_video_update()` in
+`res/res_rtp_gabpbx.c`, `AST_CONTROL_VIDUPDATE` in `channels/chan_sofia.c`.
+
 ### RFC 7983 packet demux
 On a WebRTC leg the one muxed socket carries STUN, DTLS and (S)RTP/RTCP
 interleaved. GABPBX demuxes by first byte per RFC 7983 — STUN to the ICE
 responder, DTLS records to the handshake, RTP to SRTP-unprotect — with muxed
-SRTCP dropped and a flood guard. The whole demux is dormant unless DTLS is
+SRTCP unprotected and interpreted (reports feed statistics; PSFB keyframe
+requests surface as video-update indications) and a flood guard. The whole demux is dormant unless DTLS is
 active, so plain calls are untouched. `__rtp_recvfrom` at
 `res/res_rtp_gabpbx.c:1732-1786`.
 
