@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.5.1**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.5.2**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -38,6 +38,17 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.5.2
+
+- **`auth_qop` — chan_sip legacy no-qop MD5 digest challenge.** Some legacy handsets only authenticate
+  against chan_sip's exact 401 challenge (the RFC 2069 form `Digest algorithm=MD5, realm="…", nonce="…"`
+  with **no `qop`**); against chan_sofia's RFC 2617/7616 `qop="auth"` form they failed the second REGISTER
+  with `403`. New `[general] auth_qop` (default **`no`**) emits the chan_sip legacy no-qop MD5 challenge —
+  with `auth_algorithms=md5` it is byte-for-byte chan_sip's — while `auth_qop=yes` restores `qop="auth"`
+  with `nc`/`cnonce` replay protection. MD5 only (SHA-256 always keeps `qop`); applies on `sip reload`.
+  ⚠️ The default `no` (RFC 2069) has no digest replay protection, matching chan_sip — pair it with
+  TLS/WSS, or set `auth_qop=yes` where handsets allow.
 
 ## What is new in 1.5.1
 
