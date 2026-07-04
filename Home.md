@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.5.2**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.5.3**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -38,6 +38,21 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.5.3
+
+- **Peer callerid on the outbound From (chan_sip parity) + `apply_peer_callerid`.** A peer that
+  authenticates with one SIP username but is configured with `callerid=<number>` was leaking its **SIP
+  username** into the outbound `From` instead of presenting the configured number (which upstream
+  proxies/SBCs may reject). Two-part fix: (1) a peer's `callerid=` is now split into the `cid_num`/`cid_name`
+  fields the driver actually uses — previously a duplicate config handler shadowed the split in both the
+  static and realtime loaders, so the configured callerid never took effect; (2) new `[general]
+  apply_peer_callerid` (default **`yes`**, chan_sip parity) forces the matched peer's
+  `cid_num`/`cid_name`/`callingpres` onto an inbound call when no **trusted** RPID/PAI was accepted, so the
+  configured callerid appears in the outbound `From`. A trusted RPID/PAI still wins; `shrinkcallerid` is
+  honored; `apply_peer_callerid=no` keeps the inbound `From` user (pass-through). The source of truth is the
+  peer `callerid` field; a dialplan `Set(CALLERID(num/name))` remains an optional later override. Applies on
+  `sip reload`.
 
 ## What is new in 1.5.2
 
