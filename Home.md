@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.5.9**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.5.10**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -38,6 +38,16 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.5.10
+
+- **Forked-call early media (experimental, default off).** When a call to a peer forks to multiple
+  registered contacts, chan_sofia keeps the caller muted until one branch answers. With the new
+  `[general] fork_early_media = yes`, once the fork narrows to a single live non-WebRTC branch that sends
+  a 180/183 with SDP, the caller hears that branch's early media (receive-only). Conservative by design:
+  never binds while two or more branches are live, never sends media upstream before answer, no-op for
+  WebRTC, and hands media to the winner (or restores silence) on answer/failure. Shipped experimental and
+  **off by default** — the enabled path is not yet validated end to end; validate before enabling.
 
 ## What is new in 1.5.9
 
