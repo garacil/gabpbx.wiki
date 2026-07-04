@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.5.8**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.5.9**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -38,6 +38,17 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.5.9
+
+Q.850 signaling reaches full `chan_sip` parity on rejected calls.
+
+- **Q.850 Reason on INVITE rejects.** With `use_q850_reason = yes`, chan_sofia now stamps an RFC 3326
+  `Reason: Q.850;cause=N;text="..."` header on INVITE-rejection responses (404, 480, 484, 486, 488, 503,
+  and the in-dialog re-INVITE / UPDATE / T.38 488 rejects), not only on the BYE/CANCEL requests it already
+  handled, so upstream proxies and billing see the real Q.850 cause behind a rejected call. The cause is
+  taken from the channel hangup cause, or mapped from the SIP status via a port of chan_sip's
+  `hangup_sip2cause` for pre-channel rejects. Gated by `use_q850_reason` (default no).
 
 ## What is new in 1.5.8
 
