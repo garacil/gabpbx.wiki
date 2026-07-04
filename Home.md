@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.5.7**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.5.8**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -38,6 +38,26 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.5.8
+
+A correctness follow-up to the audit — SDP body sizing, early-media signaling parity with `chan_sip`,
+MWI summary completeness and RTCP report handling.
+
+- **SDP buffer headroom.** A WebRTC video answer using BUNDLE with several H.264/VP8 payload types, their
+  per-payload `a=rtcp-fb` lines and ICE candidates could exceed the fixed 2048-byte SDP body buffers,
+  making the SDP builder fail closed and emit no SDP. The six response/offer SDP buffers now hold 4096
+  bytes, and the internal video attribute accumulators hold 2048 bytes (those can fill before the outer
+  buffer on a rich video m-line), so a valid video answer is no longer silently dropped.
+- **`progressinband=no` vs `never`.** With `progressinband=no`, a RINGING indication now degrades to
+  in-band ringback once a 183 Session Progress has already been sent (early media exists), matching
+  `chan_sip`; previously `no` collapsed onto `never`.
+- **MWI multi-class summaries.** The `application/simple-message-summary` parser (RFC 3842) now aggregates
+  the new/old message counts across all message classes (Voice, Fax, Pager, Multimedia, Text), each
+  saturated, with the `Messages-Waiting` line as the fallback when no per-class counts are present.
+- **RTCP multi-block reports.** An RTCP SR/RR carrying more than one reception report block (RFC 3550)
+  now selects the block that concerns our own SSRC for RTT/jitter/loss statistics, instead of always
+  using the first block.
 
 ## What is new in 1.5.7
 
