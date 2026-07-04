@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.5.10**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.5.11**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -38,6 +38,16 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.5.11
+
+- **Local-hold offer direction (experimental, default off).** chan_sofia has always answered a local
+  hold with music-on-hold only, never telling the held peer over SIP. With `[general] hold_reinvite =
+  sendonly` (or `inactive`), a local hold now also re-INVITEs the peer to `a=sendonly` (peer stops sending
+  and hears our MOH, RFC 6337) or `a=inactive`, restoring `a=sendrecv` on UNHOLD; a rejected/unanswered
+  hold re-INVITE rolls back. A typed re-INVITE purpose keeps directmedia, T.38 and local-hold response
+  handling isolated from each other. Default `no` = prior MOH-only behavior. Shipped experimental and
+  **off by default** — the enabled path is not yet confirmed end to end; validate before enabling.
 
 ## What is new in 1.5.10
 
