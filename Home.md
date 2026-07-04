@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.5.4**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.5.5**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -38,6 +38,20 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.5.5
+
+- **`fromuser` overrides the outbound `From` user (chan_sip parity).** A peer's `fromuser` was only a
+  *fallback* for the outbound `From` URI user — used solely when no caller-ID resolved. chan_sip treats it
+  as an **override** that wins over the resolved caller-ID (`chan_sip.c:12900-12901`), so a peer with no
+  `callerid` whose channel carried the inbound SIP username emitted that username in the outbound `From`
+  instead of the configured `fromuser` (which some carriers reject). `fromuser`, when set, now overrides the
+  `From` URI user in both allowed and restricted presentation. Only the `From` URI user changes — the
+  display name, presentation, `Contact`, and any RPID/PAI headers are untouched (chan_sip's RPID builder
+  never consumes `fromuser`). Restricted presentation now matches chan_sip exactly
+  (`"Anonymous" <sip:<fromuser>@anonymous.invalid>`), and `usereqphone` tests the final `From` user so a
+  non-numeric `fromuser` no longer inherits `;user=phone`. Completes the empty-callerid outbound parity from
+  1.5.3/1.5.4.
 
 ## What is new in 1.5.4
 
