@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.5.6**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.5.7**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -38,6 +38,32 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.5.7
+
+A further **audit-hardening** batch — correctness, security, concurrency and robustness across `chan_sofia`,
+`sofia_sdp`, `sdp_crypto`, `res_rtp` and the RTP engine.
+
+- **RTP codec-map concurrency.** The per-instance codec payload map has no lock of its own, so installing a freshly
+  negotiated map on the SIP/SDP thread raced the media threads reading it; every live-map install and every
+  media-thread reader now serialize under the RTP instance lock, and the peer-to-peer bridge takes its two instance
+  locks separately so opposite bridge directions cannot deadlock. The outbound **SRTP** protect+send is likewise
+  serialized against DTLS-SRTP (re)install and RTCP transmit on the same session.
+- **SRTP key hygiene.** `sdp_crypto` never logs the local SRTP master key, zeroizes key material before free
+  (RFC 4568 §9.1), rejects an over-long inline key instead of truncating it, and echoes the accepted crypto tag on a
+  re-keying re-INVITE (RFC 4568 §5.1.2).
+- **BUNDLE answer correctness.** A WebRTC answer lists the `a=group:BUNDLE` mids in the **offered m-line order**
+  (RFC 8843 §7.3.1) instead of a fixed audio-first order, and the mid/group buffers are sized end to end for
+  standards-legal long mids (no dropped group line, no truncated mid).
+- **T.38 and video re-offers.** An **image-only T.38** re-INVITE is answered with `m=image` only (no phantom
+  `m=audio`, RFC 3264 §6); a later re-INVITE on a leg that offered WebRTC video keeps offering `m=video` (the emit is
+  gated on the live video capability); and a **forked** call applies its winning branch's negotiated audio codec to
+  the answered channel instead of relying on transcoding.
+- **Robustness.** A malformed trailing RTCP sub-packet no longer discards a keyframe request latched earlier in the
+  same compound packet; the native bridge takes the second channel's video/text remote-address baselines from the
+  video/text instances; a very large `blacklist_ban` no longer overflows into a permanent ban; a refused
+  `sip reload` no longer mutates the live blacklist window; REGISTER rejects bind their final response to the
+  request; and the per-peer lock is destroyed on teardown.
 
 ## What is new in 1.5.6
 
