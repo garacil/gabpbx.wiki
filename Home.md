@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.5.3**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.5.4**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -38,6 +38,19 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.5.4
+
+- **Outbound `From` never leaks the peer section name; `[general] callerid` default.** The outbound `From`
+  identity resolver used the **peer/section name** as a fallback when no caller-ID could be resolved (no
+  channel/connected-line identity, no peer `cid_num`, no `fromuser`) — so an anonymous inbound call from a
+  peer with no callerid could leak the peer's account/auth name into the `From`. chan_sip never does this.
+  The `peer->name` fallback is removed, and a new `[general] callerid` sets the last-resort fallback From
+  identity (chan_sip `default_callerid` parity, default `gabpbx`; shown in `sip show settings` as "Default
+  callerid"). It is only used when nothing else resolves an identity and does not override a real caller-ID.
+  Completes the empty-callerid parity from 1.5.3 (an inbound `From` still passes through unchanged when the
+  peer callerid is unset). Also silences a pre-existing build warning — chan_sofia now compiles with **zero
+  warnings**.
 
 ## What is new in 1.5.3
 
