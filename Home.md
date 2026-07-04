@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.5.5**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.5.6**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -38,6 +38,30 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.5.6
+
+An **audit-hardening** batch across `chan_sofia`, `sdp_crypto`, `sofia_t38` and `res_rtp` — security, protocol
+correctness and concurrency.
+
+- **SRTP key confidentiality.** `sdp_crypto` no longer echoes the caller-controlled `a=crypto` attribute — which
+  carries the inline master key+salt (RFC 4568 §6.1) — at log level; the "lifetime unsupported" and malformed-line
+  paths now log only non-secret fields (RFC 4568 §9.1).
+- **Per-suite key advertised == installed.** In per-suite-fresh-key mode the emitted `a=crypto` now advertises the
+  same key the local SRTP policy actually installed (a single selector feeds both), so the remote no longer decrypts
+  with the wrong key; and the "unchanged crypto" short-circuit compares suite + selected index + key (not the key
+  bytes alone), so a suite switch (`…_80` ↔ `…_32`) with a reused key correctly re-keys.
+- **RTCP concurrency.** The scheduled RTCP SR/RR and the video-update **PLI** now serialize on the SRTCP session
+  (they protected+sent on the same libsrtp session concurrently); **T.38** parameter interpretation and the
+  **late-offer ACK** SDP parse now run under the proper lock; and outbound-call paths no longer read freeable peer
+  string fields (`host`/`name`) during a `sip reload`.
+- **Inbound UAS hangup.** An unanswered inbound INVITE is now rejected with a final response mapped from the hangup
+  cause (`chan_sip` parity — 403/486/503/… instead of `CANCEL`), with a guard so a call already rejected by
+  `Busy()`/`Congestion()` never emits a double final response.
+- **Response binding.** In-dialog **UPDATE** and **NOTIFY** responses are bound to their server transaction
+  (`NUTAG_WITH_THIS`), so the 500/200 actually reaches the wire instead of being dropped and retransmitted to timeout.
+- **Fork BLF.** A forked call's winner now decrements the peer ringing counter on answer, so device state moves
+  RINGING → INUSE instead of staying RINGING for the whole call.
 
 ## What is new in 1.5.5
 
