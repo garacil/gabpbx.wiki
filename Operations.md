@@ -62,6 +62,7 @@ For `chan_sofia`:
 
 ```text
 sip show settings
+sip show version
 sip show peers
 sip show peer <peer>
 sip show peer <peer> detail
@@ -78,6 +79,28 @@ sip set debug capture <host:port>
 sip set debug file <path>
 sip show blacklist
 ```
+
+### Sofia-SIP library version
+
+`sip show version` reports which Sofia-SIP library `chan_sofia` is using:
+
+```text
+*CLI> sip show version
+
+Sofia-SIP:
+----------
+  Built against:   2.0.3 (sofia-sip-2.0.3)
+  Runtime version: sofia-sip-2.0.3
+  Loaded library:  /usr/local/lib/libsofia-sip-ua.so.0
+```
+
+- **Built against** is the compile-time version from the Sofia-SIP headers the
+  driver was built with.
+- **Runtime version** is a symbol exported by the shared object actually loaded,
+  so a value that differs from *Built against* means the running library is
+  newer or older than those headers — rebuild `chan_sofia` to match.
+- **Loaded library** is the resolved path of that shared object (the ABI-stable
+  soname link).
 
 ### SDP / ICE tracer
 
