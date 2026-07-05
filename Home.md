@@ -58,7 +58,7 @@ swap, and **[[Security]]** for the hardening posture.
   a 180/183 with SDP, the caller hears that branch's early media (receive-only). Conservative by design:
   never binds while two or more branches are live, never sends media upstream before answer, no-op for
   WebRTC, and hands media to the winner (or restores silence) on answer/failure. Shipped experimental and
-  **off by default** — the enabled path is not yet validated end to end; validate before enabling.
+  **off by default** — the enabled path is validated end to end in a controlled test; still off by default pending production soak, validate before enabling.
 
 ## What is new in 1.5.9
 
