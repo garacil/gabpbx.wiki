@@ -188,17 +188,17 @@ lsofia-sip-ua
 ### Install Sofia-SIP From Source
 
 `chan_sofia` builds against Sofia-SIP's NUA API, which is not a distro package.
-GABPBX is built and tested against **[Sofia-SIP v1.13.17-gabpbx1](https://github.com/garacil/sofia-sip/releases/tag/v1.13.17-gabpbx1)**,
+GABPBX is built and tested against **[Sofia-SIP v2.0.1](https://github.com/garacil/sofia-sip/releases/tag/v2.0.1)**,
 published in [garacil/sofia-sip](https://github.com/garacil/sofia-sip) (a fork of
 [freeswitch/sofia-sip](https://github.com/freeswitch/sofia-sip)) — a **warning-clean build** of Sofia-SIP 1.13.17
 that compiles absolutely clean on GCC 14 and OpenSSL 3 (zero warnings, no behavior or ABI change, soname `0.6.0`).
 Download and compile **that release** into `/usr/local` (`pkg-config --modversion sofia-sip-ua` still reports `1.13.17`):
 
 ```sh
-# download the v1.13.17-gabpbx1 release source and build it
-wget https://github.com/garacil/sofia-sip/archive/refs/tags/v1.13.17-gabpbx1.tar.gz
-tar xzf v1.13.17-gabpbx1.tar.gz
-cd sofia-sip-1.13.17-gabpbx1
+# download the v2.0.1 release source and build it
+wget https://github.com/garacil/sofia-sip/archive/refs/tags/v2.0.1.tar.gz
+tar xzf v2.0.1.tar.gz
+cd sofia-sip-2.0.1
 ./autogen.sh             # generate ./configure (the release source ships without it; ./bootstrap.sh also works)
 ./configure --prefix=/usr/local
 make
@@ -211,7 +211,7 @@ Or fetch the same release with git, if you prefer:
 ```sh
 git clone https://github.com/garacil/sofia-sip.git
 cd sofia-sip
-git checkout v1.13.17-gabpbx1  # the release chan_sofia is built + tested against (warning-clean on GCC 14 / OpenSSL 3)
+git checkout v2.0.1  # the release chan_sofia is built + tested against (warning-clean on GCC 14 / OpenSSL 3)
 ./autogen.sh             # generate ./configure on a fresh clone (./bootstrap.sh also works)
 ./configure --prefix=/usr/local
 make && make install && ldconfig
