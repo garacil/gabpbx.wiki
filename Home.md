@@ -47,7 +47,8 @@ swap, and **[[Security]]** for the hardening posture.
   and hears our MOH, RFC 6337) or `a=inactive`, restoring `a=sendrecv` on UNHOLD; a rejected/unanswered
   hold re-INVITE rolls back. A typed re-INVITE purpose keeps directmedia, T.38 and local-hold response
   handling isolated from each other. Default `no` = prior MOH-only behavior. Shipped experimental and
-  **off by default** — the enabled path is not yet confirmed end to end; validate before enabling.
+  **off by default** — the enabled path is validated end to end in a controlled test; still off by default
+  pending production soak, validate before enabling.
 
 ## What is new in 1.5.10
 
