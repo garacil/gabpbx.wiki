@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.5.11**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.5.12**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -38,6 +38,35 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.5.12
+
+A focused **security-hardening** release from a full audit of `chan_sofia` (correctness, memory
+safety, exploit-class). Eight fixes; **no configuration or behavior change** for a correctly-configured
+deployment.
+
+- **OPTIONS keep-alive handle leak closed (DoS).** An out-of-dialog `OPTIONS` — the common
+  registrar/proxy keep-alive — is auto-answered `200` by the stack, but the fresh handle it created was
+  never destroyed: every ping leaked a handle and its memory pool, unbounded, remote, unauthenticated.
+  The handler now reaps the unbound handle and no longer double-responds.
+- **Inbound DataChannel receive queue bounded (DoS).** A peer flooding SCTP application data over an
+  established WebRTC DataChannel could grow the shared worker queue and heap copies without limit; a
+  per-DataChannel in-flight cap now drops under pressure (SCTP retransmits).
+- **`alwaysauthreject` is now a true anti-enumeration control.** An unknown user got a `401` challenge
+  while a known user with a bad password got `403`, so a credentialed retry revealed which accounts
+  exist. Unknown-user auth now runs through the same digest verifier against an internal bogus account
+  (matching `chan_sip`), so the `400`/`401`/`403` result — and its timing — is identical either way.
+- **Delayed authentication rejections are now transmitted.** The anti-enumeration delayed `401`/`403`
+  was bound to the request being processed, which does not exist in the timer that fires it, so the
+  stack silently dropped every delayed reject; it is now bound to the saved request and reaches the wire.
+- **Strict stateless-nonce parsing.** A nonce with trailing bytes after its canonical form is now
+  rejected (the validator no longer accepts a non-canonical suffix the digest/replay logic keyed on).
+- **Masquerade-race use-after-free closed.** Off-thread finders and AMI/log emits that read a peer
+  channel's name or linked-call id now take the channel lock, so a concurrent masquerade/rename can no
+  longer free that string out from under the read.
+- **Malformed / out-of-dialog REFER rejected before accept.** A `REFER` with no `Refer-To` or no active
+  call was answered `202 Accepted` first (orphaning a transfer subscription) then dropped; it is now
+  rejected `400`/`481` before the 202.
 
 ## What is new in 1.5.11
 
