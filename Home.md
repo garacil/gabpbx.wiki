@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.5.12**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.5.13**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -38,6 +38,22 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.5.13
+
+A follow-up to the 1.5.12 audit that closes one more memory-exhaustion leak. **No configuration or
+behavior change** for a correctly-configured deployment.
+
+- **Blacklist-drop SIP handle leak closed (DoS under attack).** Under an active SIP brute-force — the
+  exact condition the built-in IP blacklist exists to defend against — every out-of-dialog request the
+  blacklist dropped (`REGISTER`, `SUBSCRIBE`, `MESSAGE`, `NOTIFY`, `REFER`, `INFO`, `PUBLISH`) leaked the
+  fresh protocol handle the stack had created for it, along with its memory pool — and, for `SUBSCRIBE`,
+  a dialog leg that is never reclaimed. Only `OPTIONS` was reaped on the drop path, so a sustained flood
+  of a blacklisted source grew memory without bound precisely while the box was under attack (the
+  anti-brute-force defense amplifying the DoS). The drop path now reaps the unbound handle for every
+  out-of-dialog method (the same `magic`-guarded reap already used for `OPTIONS`); a bound, in-dialog
+  handle is never touched. Verified on a live box with `malloc_trim` before/after: the leak grew ~5 KB
+  per dropped request and could not be reclaimed before the fix, and returns to baseline after it.
 
 ## What is new in 1.5.12
 
