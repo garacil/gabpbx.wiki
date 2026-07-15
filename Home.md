@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.5.15**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.5.16**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -41,6 +41,32 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.5.16
+
+Makes `chan_sofia` BLF work end to end: a watcher subscribing to any configured extension now gets a
+live lamp — including extensions that have not registered yet — without the duplicate/stranded hints
+seen before. **No configuration change.**
+
+- **Root cause.** `sofia_create_peer_hint()` placed the hint with `ast_context_find_or_create()`, a
+  check-then-act (read-lock lookup, unlock, write-lock insert). Under a same-name race the loser was
+  prepended to the context **list** but rejected from the context **hashtab** (duplicate name), becoming
+  a list-only *orphan* context. Hint resolution (`ast_get_hint` → `pbx_find_extension` → `find_context`)
+  reads the **hashtab only**, so a hint on an orphan was unreachable: the `SUBSCRIBE` still answered
+  `404` and orphans piled up as duplicates (`core show hints` showed many same-named hints, all
+  `Watchers 0`, while the lookup resolved none).
+- **Fix.** The hint is added **by context name** with `ast_add_extension()` — it resolves the
+  hashtab-authoritative context under the contexts lock and adds atomically, so the hint lands exactly
+  where the presence lookup resolves it and survives a `dialplan reload`. A `subscribecontext` is often
+  a BLF-only namespace the dialplan does not define, so the context is created **once** only when
+  `ast_context_find()` shows it genuinely absent — an already-defined context (e.g. `default`) is never
+  re-created and so never duplicated, and a by-name add can never strand the hint on an orphan.
+- **Automatic hints.** Hints are created at peer build (config load, realtime register/lookup) and, for
+  a configured peer whose hint does not exist yet, **on demand when a watcher subscribes**: the presence
+  `SUBSCRIBE` builds the target and creates its hint synchronously, then re-checks, so a BLF `SUBSCRIBE`
+  to any configured target is answered `202` instead of `404`. The hint context resolves
+  `subscribecontext` first, else the peer `context`; create, remove and lookup all use that resolution,
+  and the peer string fields are snapshotted under the peer lock before the dialplan operations.
 
 ## What is new in 1.5.15
 
