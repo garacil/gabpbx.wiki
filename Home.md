@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.5.13**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.5.15**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -41,6 +41,36 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.5.15
+
+Two `chan_sofia` presence fixes that made watched-extension (BLF) lamps go stale and never settle into a
+full mesh. **No configuration change; no behavior change outside the broken presence paths.**
+
+- **BLF subscriptions no longer die at their first refresh.** The presence `200`/`202` and `NOTIFY`s
+  carried the Sofia-SIP stack-default wildcard `Contact` (`<sip:*@host>`), which is not routable. A watcher
+  adopts that `Contact` as the dialog remote target (RFC 3261 §12.1.1) and — because a refreshing
+  `SUBSCRIBE` and a `NOTIFY` are target-refresh requests (RFC 6665 §3.1/§4.4.1) — refreshes **in-dialog**
+  to `SUBSCRIBE sip:*`, which `chan_sofia` cannot resolve to a hint, so it answers `404 Not Found` and
+  tears the subscription down as `terminated;reason=timeout`. Every `Event: dialog` subscription therefore
+  established and then collapsed on its first renewal, so watcher meshes were uneven and never settled. The
+  presence responses and `NOTIFY`s now emit a routable `Contact` whose user-part is the watched extension
+  (via the Sofia-SIP `NUTAG_M_USERNAME` tag), on those messages only — the stack still fills in host and
+  port; refreshes route back and the subscription persists. MWI (`Event: message-summary`) was unaffected.
+- **On-hold device state no longer sticks busy.** The per-peer on-hold counter leaked a `+1` when a call
+  was hung up or transferred **while still on hold** (the resume that would decrement it never arrives),
+  pinning `SIP/<peer>` `ONHOLD` — which outranks in-use in the device-state calculation — with zero live
+  channels, so BLF watchers saw the extension permanently busy. The count is now released on every teardown
+  path, tracked independently of a mid-call `notifyhold` reload and bounded against underflow.
+
+## What is new in 1.5.14
+
+A diagnostics addition. **No configuration or behavior change.**
+
+- **`sip show version` CLI.** A new command reports which Sofia-SIP library `chan_sofia` is using: the
+  compile-time version it was built against, the runtime version exported by the shared object actually
+  loaded (a differing value flags a library newer or older than the headers `chan_sofia` was compiled
+  against), and the resolved path of that shared object.
 
 ## What is new in 1.5.13
 
