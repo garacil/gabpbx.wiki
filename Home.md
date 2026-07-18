@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.5.16**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.5.17**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -41,6 +41,29 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.5.17
+
+Restores a faithful **`${HANGUPCAUSE}`** after a bridged call ends, fixing a carrier-failover
+double-dial / double-billing bug. **No configuration change.**
+
+- **Symptom.** A dialplan that dials a carrier and ends its retry loop on `$[${HANGUPCAUSE}=16]`
+  (16 = normal clearing = the call was answered) re-dialed the next carrier even after a call that
+  connected and completed normally — a second call, and a second bill, for every answered one — whenever
+  the **called party** was the side that hung up.
+- **Root cause.** When the callee ends an answered, bridged call, only the leaving channel carries its
+  own hangup cause; the surviving caller keeps whatever it had, usually `0`. `apps/app_dial.c` copies the
+  dialed party's cause to the caller only inside the `if (!ast_check_hangup(peer))` guard — i.e. only when
+  the *caller* hangs up — so on a callee hangup that copy was skipped and `${HANGUPCAUSE}` (the channel's
+  own cause) stayed `0`, which the dialplan read as "not answered".
+- **Fix.** `ast_bridge_call()` now propagates the hung-up party's hangup cause to the surviving bridged
+  channel when the bridge ends, mirroring modern Asterisk's bridging framework (`bridge_dissolve` →
+  `channel_set_cause`): an existing positive cause is **preserved**, a zero/unknown real hangup is
+  **normalized** to `NORMAL_CLEARING` (16), and a feature/time-limit return with no hung side is a
+  **no-op**. `chan_sip` already set the caller's cause on answer and `chan_sofia` did not, so this
+  restores `chan_sip` parity: `${HANGUPCAUSE}` is now `16` after any normally-answered call regardless of
+  which side hangs up, while busy / no-answer / congestion / reject — which never reach the bridge — are
+  unchanged and still fail over. Validated live across `chan_sofia`, `chan_sip` and `Local` channels.
 
 ## What is new in 1.5.16
 
