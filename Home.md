@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.5.17**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.5.18**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -41,6 +41,34 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.5.18
+
+Completes `sofia_indicate`'s coverage of the core's call-control indications. Six
+`AST_CONTROL_*` conditions that `chan_sip` handles had no arm in `chan_sofia` and fell
+through to the default branch, logging `Don't know how to indicate condition N`.
+**No configuration change.**
+
+- **Symptom.** Retrieving a **parked call** logged two `Sofia: Don't know how to indicate
+  condition 22` warnings per retrieval. Condition 22 is `AST_CONTROL_CONNECTED_LINE`:
+  when a parked call is picked up, the core exchanges connected-line identity between the
+  parked channel and the retriever before bridging them.
+- **Scope.** The same gap covered `PROCEEDING` (15), `REDIRECTING` (23), `AOC` (28),
+  `UPDATE_RTP_PEER` (31) and `FLASH` (9). Beyond the log noise, the real defect was
+  functional: with `sendrpid` set, `chan_sip` emits an in-dialog `Remote-Party-ID` /
+  `P-Asserted-Identity` update whenever the connected party changes, and `chan_sofia`
+  emitted nothing — so a phone never learned who it had actually been connected to after
+  a park pickup, transfer or forward.
+- **Fix.** `AST_CONTROL_CONNECTED_LINE` now sends that identity update: mid-call as an
+  in-dialog re-INVITE carrying the new RPID/PAI, and before answer by latching it onto the
+  next `180`/`183`, matching `chan_sip`'s behaviour in both cases. `AST_CONTROL_REDIRECTING`
+  emits `181 Call is being forwarded` with a `Diversion` header. `AOC` honours a
+  termination request. `PROCEEDING`, `UPDATE_RTP_PEER` and `FLASH` are absorbed silently —
+  notably `PROCEEDING` deliberately does **not** send a `100 Trying`, because the SIP stack's
+  transaction layer already sends one automatically and a second would duplicate it on the
+  wire. Validated live: parked-call retrieval is now warning-free and puts the identity
+  re-INVITE on the wire, and a flood of calls with in-dialog re-INVITEs under continuous
+  `sip reload` showed no lock or memory errors.
 
 ## What is new in 1.5.17
 
