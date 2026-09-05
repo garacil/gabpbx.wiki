@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.5.18**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.6.0**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -41,6 +41,18 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.6.0
+
+**Mobile push wake-up.** A call to a mobile extension whose app is killed or asleep no
+longer fails: `chan_sofia` captures each device's push token at REGISTER
+(`X-Push-Token`/`X-Device-ID`, kept in a local SQLite store with an in-memory cache),
+**parks the call and wakes the phone** through APNs VoIP / FCM v1 sender scripts that
+announce a pre-generated Call-ID, then **resumes the parked call to the fresh binding
+the moment the device re-registers** — with a clean `NOANSWER` fallback, automatic
+dead-token purge, per-peer opt-out and a `sip show push` CLI. Peers without tokens are
+untouched. Default **off** (`push=yes` enables). See [[Chan-Sofia]] → *Mobile Push
+Wake-up*.
 
 ## What is new in 1.5.18
 

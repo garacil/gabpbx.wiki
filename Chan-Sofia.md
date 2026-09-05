@@ -1996,6 +1996,73 @@ Peer        Presentity              LastState  Current  ETag  Expires  NextSend 
 The PUBLISH configuration also appears in `sip show settings` (the auth password
 is shown as `<set>`, never printed).
 
+## Mobile Push Wake-up
+
+A mobile softphone cannot keep its SIP socket alive in the background: the OS kills the
+app (the binding disappears) or freezes it with the socket open but dead. With push
+wake-up enabled, `chan_sofia` wakes the phone instead of failing the call.
+
+**Token capture.** The app adds four headers to its REGISTER — `X-Device-ID` (stable per
+installation), `X-Push-Token`, `X-Push-Platform` (`ios`/`android`), `X-Push-Type`
+(`voip`/`fcm`; a 64-hex token classifies as APNs VoIP when the header is absent). The
+registrar stores one row per device in a local SQLite realtime store (families
+`pushtokens`/`pushlog` via `res_config_sqlite3`) and in a global in-memory cache
+preloaded at module load, so the dial path never reads a database. Retention rules:
+
+- Unregister (`Expires: 0`) **with** `X-Device-ID` deletes that device's token only.
+- Unregister **without** it keeps the token — a logged-out phone must stay wakeable.
+- A token purges automatically on APNs `BadDeviceToken` (both environments) or `410`,
+  FCM `404`/`400`, after 5 pushes with no wake REGISTER, or past `push_token_ttl` days.
+
+**Park and push.** A call to a dynamic peer with usable tokens and no live binding is
+parked (bounded registry: 4 calls per peer, 64 global) and one push per device is sent
+through the companion sender scripts (APNs VoIP over HTTP/2 with production→sandbox
+fallback; FCM v1 data message). The sender runs on a dedicated taskprocessor with an
+argv-only fork/exec — never a shell — a captured one-line result, an 8-second deadline
+and SIGKILL; tokens are always redacted in logs. The push payload's `uuid` is a
+pre-generated Call-ID.
+
+**Resume.** Any successful REGISTER of the account delivers its parked calls: the INVITE
+goes out through the same builder normal calls use, carrying the announced Call-ID, so
+the phone can match the push to the incoming call and reuse its CallKit entry. If no
+device registers within `push_wait`, the caller gets `NOANSWER` — no-answer forwards and
+voicemail behave exactly as for an unanswered desk phone, and trunk failover logic does
+not misfire.
+
+**Setup.**
+
+```ini
+; modules.conf                  ; the realtime engine must load before chan_sofia
+preload => res_config_sqlite3.so
+
+; res_config_sqlite3.conf
+[general]
+dbfile = /var/lib/gabpbx/push_tokens.sqlite3
+
+; extconfig.conf
+pushtokens => sqlite3,push,push_tokens
+pushlog    => sqlite3,push,push_log
+
+; sofia.conf [general]
+push=yes
+push_scripts=/etc/gabpbx/push
+push_wait=24
+push_token_ttl=30
+push_max_devices=10
+push_min_interval=5
+```
+
+Create the two tables once at deploy (`push_tokens` keyed on `(peer, device_id)` with
+token/platform/type/instance/timestamps/fail_count columns; `push_log` as an event
+journal) and enable SQLite WAL on the file so operator reads never block the driver.
+The sender scripts live in `push_scripts` with their APNs `.p8` auth key and FCM
+service-account JSON beside them (mode 0600). `push=no` on a peer opts it out.
+
+**Observability.** `sip show push [peer]` lists cached tokens (redacted to
+`first6…last4/length`) and parked calls; every transition is journaled in `push_log`
+(`parked`, `sent`, `registered`, `resumed`, `timeout`, `caller_hangup`, `dead_token`,
+`orphaned`) and logged as `Sofia PUSH:` driver lines.
+
 ## SIP Instant Messaging (SIMPLE)
 
 `chan_sofia` carries SIP `MESSAGE` (RFC 3428, SIP SIMPLE) both in and out of a call.
