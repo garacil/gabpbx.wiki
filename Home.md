@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.6.0**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.7.0**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -41,6 +41,20 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.7.0
+
+**Push wake-up, phase 2: the 4-second no-answer guard.** 1.6.0 wakes a phone whose
+registration is already gone; 1.7.0 catches the app that is **suspended with its
+binding still live** — the OS froze it, the tcp/tls/ws/wss socket looks open, and the
+INVITE would sink silently until the 32-second Timer B failure. Every outbound INVITE
+to a tokened peer now carries a pre-generated Call-ID; if no provisional arrives within
+`push_noresponse` seconds (default 4) the call parks in flight and the push announces
+the Call-ID already on the wire. The wake REGISTER swaps the leg — the old one detached
+first, no CANCEL on the wire — and re-INVITEs the fresh binding with the **same
+Call-ID**, so the phone shows exactly one incoming call; a provisional arriving late
+simply unparks the entry and the original leg wins. See [[Chan-Sofia]] → *Mobile Push
+Wake-up*.
 
 ## What is new in 1.6.0
 

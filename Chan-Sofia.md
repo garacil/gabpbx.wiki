@@ -2029,6 +2029,22 @@ device registers within `push_wait`, the caller gets `NOANSWER` — no-answer fo
 voicemail behave exactly as for an unanswered desk phone, and trunk failover logic does
 not misfire.
 
+**The no-answer guard (1.7.0).** The park path covers a phone whose binding is already
+gone. An app *suspended* by the OS is nastier: its connection-oriented binding
+(tcp/tls/ws/wss) still looks alive, the INVITE is sent into a dead socket, and nothing
+comes back until the 32-second Timer B failure. To catch that, every non-forked outbound
+INVITE to a peer with cached tokens carries a **driver-generated Call-ID** (the suspended
+app emits nothing to react to, so the call's uuid must exist up front), and after posting
+on a connection-oriented single live contact a `push_noresponse` timer (default 4 s)
+arms. Any provisional disarms it. If it fires, the call parks **in flight** and the push
+goes out announcing the Call-ID already on the wire — the phone dedupes by uuid, so the
+user sees one incoming call whichever path delivers it. The wake REGISTER then swaps the
+leg: the old one is detached first (a late `408`/`487` from it can no longer touch the
+live call) and a fresh INVITE with the **same Call-ID** goes to the new binding; no
+CANCEL hits the wire (with no provisional received, RFC 3261 §9.1 defers it anyway). A
+provisional that arrives *after* the fire — a slow phone rather than a dead one —
+quietly unparks the entry and the original leg wins.
+
 **Setup.**
 
 ```ini
@@ -2050,6 +2066,8 @@ push_wait=24
 push_token_ttl=30
 push_max_devices=10
 push_min_interval=5
+push_noresponse=4        ; 1.7.0: seconds without any 1xx before the in-flight guard
+                         ; fires (0 disables; clamped 2..10, always < push_wait)
 ```
 
 Create the two tables once at deploy (`push_tokens` keyed on `(peer, device_id)` with
@@ -2061,7 +2079,9 @@ service-account JSON beside them (mode 0600). `push=no` on a peer opts it out.
 **Observability.** `sip show push [peer]` lists cached tokens (redacted to
 `first6…last4/length`) and parked calls; every transition is journaled in `push_log`
 (`parked`, `sent`, `registered`, `resumed`, `timeout`, `caller_hangup`, `dead_token`,
-`orphaned`) and logged as `Sofia PUSH:` driver lines.
+`orphaned`; 1.7.0 adds `sent`/`noresponse` for a guard fire, `unparked` when the old leg
+wins and `swap_fail` for an immediate post-swap failure) and logged as `Sofia PUSH:`
+driver lines; `sip show push` also reports the guard window (`noresponse=4s`).
 
 ## SIP Instant Messaging (SIMPLE)
 
