@@ -53,8 +53,13 @@ to a tokened peer now carries a pre-generated Call-ID; if no provisional arrives
 the Call-ID already on the wire. The wake REGISTER swaps the leg — the old one detached
 first, no CANCEL on the wire — and re-INVITEs the fresh binding with the **same
 Call-ID**, so the phone shows exactly one incoming call; a provisional arriving late
-simply unparks the entry and the original leg wins. See [[Chan-Sofia]] → *Mobile Push
-Wake-up*.
+simply unparks the entry and the original leg wins. 1.7.0 also makes wake-up
+**multi-device correct**: the first wake REGISTER opens a short collect window
+(`push_resume_window`, 2 s) and the resume forks **one INVITE per live binding** — every
+branch carrying the announced Call-ID — so every woken device rings, the first answer
+wins and the rest get a real CANCEL; a device that registers only after the user accepts
+the card (10-30 s later) still gets its branch **appended while the call rings** and can
+win it. See [[Chan-Sofia]] → *Mobile Push Wake-up*.
 
 ## What is new in 1.6.0
 

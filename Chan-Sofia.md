@@ -2045,6 +2045,17 @@ CANCEL hits the wire (with no provisional received, RFC 3261 §9.1 defers it any
 provisional that arrives *after* the fire — a slow phone rather than a dead one —
 quietly unparks the entry and the original leg wins.
 
+**Multi-ring resume (1.7.0).** With several devices on one account, first-registrant-wins
+delivered the call to whichever device re-registered fastest — rarely the one the user
+picks up. Now the first wake REGISTER opens a **collect window** (`push_resume_window`,
+default 2 s; 0 restores the legacy behavior) and the resume then sends **one fork INVITE
+per live binding**, every branch carrying the announced Call-ID, so each phone matches
+the INVITE to the push card it is already showing: all devices ring, the first `200`
+wins, the losers get a real CANCEL from the forking engine. And since a phone may send
+its wake REGISTER only after the user accepts the card — easily 10-30 s after the push —
+the entry stays open while the call rings: a **late** wake REGISTER gets its own branch
+appended (same Call-ID) and can still win the call.
+
 **Setup.**
 
 ```ini
@@ -2068,6 +2079,8 @@ push_max_devices=10
 push_min_interval=5
 push_noresponse=4        ; 1.7.0: seconds without any 1xx before the in-flight guard
                          ; fires (0 disables; clamped 2..10, always < push_wait)
+push_resume_window=2     ; 1.7.0: seconds the resume collects wake REGISTERs before
+                         ; forking to every binding (0 = first-registrant-wins; 0..5)
 ```
 
 Create the two tables once at deploy (`push_tokens` keyed on `(peer, device_id)` with
