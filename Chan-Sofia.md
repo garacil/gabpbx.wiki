@@ -1807,7 +1807,13 @@ Behavior:
 - Active, ringing and on-hold counters are tracked.
 - `call-limit` enforces a hard cap.
 - `busylevel` can create a softer busy threshold.
-- `busy_on_active` rejects new calls when the account is already active.
+- `busy_on_active` returns BUSY to a new call when **any device** registered to the account
+  is already on a call, instead of ringing the other devices (or presenting the call as
+  call-waiting). It counts every registered contact's active calls, so it works across all
+  of an account's devices. **Self-call exception (1.8.0):** a device dialing its own
+  extension does not trip `busy_on_active` on account of its own in-progress leg — the
+  caller's own binding is excluded from the check — while a *different* device already in a
+  call still returns BUSY.
 
 CLI:
 
