@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.7.0**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.8.0**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -41,6 +41,18 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.8.0
+
+Call-control and media-path fixes on top of the 1.6/1.7 mobile push work.
+
+- **Self-call ringing.** Dialing your **own extension** rings every *other* registered device of the account and never the one placing the call — any technology. The calling binding is matched by its INVITE source or its `+sip.instance` (surviving a mid-call NAT rebinding) and excluded from ring, fork, wake push and parked-call resume; `busy_on_active` ignores the caller's own binding so an autocall is not answered busy.
+- **SRTP↔SRTP bridge audio.** A bridge between two SRTP/DTLS/WebRTC legs was deaf both ways: `sofia_get_rtp_peer` returned `LOCAL`, permitting the P2P relay that re-encrypts each packet under the wrong SSRC/sequence. It now returns `FORBID` for an SRTP leg (chan_sip parity) so the **generic bridge** regenerates each RTP packet correctly.
+- **`rtptimeout` enforced.** A 2-second inactivity sweep sends keepalive comfort-noise when the TX side idles and tears down an answered call after `rtptimeout` seconds with no inbound RTP (`rtpholdtimeout` on hold) — a peer that vanishes mid-call without a BYE no longer lingers forever. Port of `chan_sip`'s `check_rtp_timeout`.
+- **Attended transfer into an application consult leg** (IVR/echo/voicemail) completes instead of returning `486`, matching `chan_sip`'s three-channel `attempt_transfer`.
+- **DTLS-SRTP keying race** that cost ~10 s of dead audio at answer (the callee's `ClientHello` beating our parse of its SDP fingerprint) is closed by deferring the verify until the fingerprint arrives, fail-closed intact.
+
+See [[Chan-Sofia]] → *Self-call ringing* and *RTP timeouts*.
 
 ## What is new in 1.7.0
 

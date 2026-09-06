@@ -2096,6 +2096,49 @@ service-account JSON beside them (mode 0600). `push=no` on a peer opts it out.
 wins and `swap_fail` for an immediate post-swap failure) and logged as `Sofia PUSH:`
 driver lines; `sip show push` also reports the guard window (`noresponse=4s`).
 
+## Self-call ringing (1.8.0)
+
+When several devices register to one account and that account dials **its own extension**,
+`chan_sofia` rings every *other* registered binding and never the device that placed the
+call — any transport (desk phone, softphone, WebRTC).
+
+The calling device is identified by its INVITE transport source **or** its `+sip.instance`;
+the instance match still recognises it after a mid-call NAT rebinding from a new source
+port. That binding is excluded from the single-live contact selector, the multi-contact
+fork, and — when the other devices are reachable only through push — from the wake push
+and the parked-call resume (so the caller's own re-REGISTER never resumes the call it just
+placed). `busy_on_active` also ignores the caller's own binding, so an autocall is not
+answered `486 Busy` on account of itself; a *different* device already in a call still
+trips it.
+
+A bridge that results from a self-call between two SRTP/WebRTC devices of the same account
+is carried through the **generic bridge**, not the P2P relay — see *RTP timeouts and media
+bridging* below for why (`sofia_get_rtp_peer` returns `FORBID` for an SRTP leg).
+
+## RTP timeouts and media bridging (1.8.0)
+
+`rtptimeout`, `rtpholdtimeout` and `rtpkeepalive` (per-peer or `[general]`, in seconds; `0`
+disables) are enforced by a 2-second sweep over the active dialogs:
+
+```ini
+; sofia.conf [general] — chan_sip semantics
+rtptimeout=30            ; drop an answered call after N s with no inbound RTP
+rtpholdtimeout=300       ; the same, while the call is on hold
+rtpkeepalive=0           ; send a keepalive comfort-noise packet every N s of TX idle
+```
+
+A peer that disappears mid-call without sending a `BYE` (crash, reinstall, dead battery)
+is torn down with a `NOTICE` after `rtptimeout` seconds instead of leaving the channel up
+forever. A call whose media never started is left alone, and a T.38 session is skipped.
+
+**SRTP bridges use the generic bridge.** For an SRTP/DTLS/WebRTC leg, `sofia_get_rtp_peer`
+returns `AST_RTP_GLUE_RESULT_FORBID` (matching `chan_sip`). This forbids both direct media
+and the P2P local RTP bridge: the P2P relay would forward each packet carrying the *source*
+leg's SSRC/sequence re-encrypted under the *destination* leg's SRTP context, which the
+receiver rejects on SRTP auth/replay (a bridge between two SRTP legs would be deaf both
+ways). The generic bridge instead reads a decrypted frame and regenerates a fresh RTP
+packet under the far leg's own SSRC/sequence.
+
 ## SIP Instant Messaging (SIMPLE)
 
 `chan_sofia` carries SIP `MESSAGE` (RFC 3428, SIP SIMPLE) both in and out of a call.
