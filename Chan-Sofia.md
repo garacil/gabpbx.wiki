@@ -2087,6 +2087,8 @@ push_noresponse=4        ; 1.7.0: seconds without any 1xx before the in-flight g
                          ; fires (0 disables; clamped 2..10, always < push_wait)
 push_resume_window=2     ; 1.7.0: seconds the resume collects wake REGISTERs before
                          ; forking to every binding (0 = first-registrant-wins; 0..5)
+push_sender=native       ; 1.8.1: native | script — which transport sends the
+                         ; notifications (reload-safe, so switching is a live A/B)
 ```
 
 Create the two tables once at deploy (`push_tokens` keyed on `(peer, device_id)` with
@@ -2101,6 +2103,34 @@ service-account JSON beside them (mode 0600). `push=no` on a peer opts it out.
 `orphaned`; 1.7.0 adds `sent`/`noresponse` for a guard fire, `unparked` when the old leg
 wins and `swap_fail` for an immediate post-swap failure) and logged as `Sofia PUSH:`
 driver lines; `sip show push` also reports the guard window (`noresponse=4s`).
+
+**The sender (1.8.1).** By default the notifications are sent **natively, from inside the
+module**: one bounded queue and one event-driven thread multiplexing several requests at a
+time over **persistent HTTP/2 connections** to APNs (production and sandbox) and FCM, with
+the APNs ES256 JWT and the Google OAuth access token signed by OpenSSL and cached in-thread
+(≈50 and ≈55 minutes; never re-signed inside Apple's 20-minute floor). Compared with forking
+a script per device — a fresh TLS handshake each time, and sends serialised one child at a
+time — a production box went from **1341 ms** per notification to **228–332 ms cold and
+~120 ms on a warm connection**, waking several devices concurrently.
+
+`push_sender=script` restores the previous behaviour and is re-read on `sip reload`, so the
+two transports can be compared live. The driver also falls back to the script sender **per
+job** whenever a notification could not otherwise go out — libcurl absent or built without
+HTTP/2, `res_curl` unavailable, an unreadable credential — logging it once a minute instead
+of dropping the push; `sip show push` reports the active transport and the native queue
+depth (`sender=`, `natq=`). The native lane needs libcurl with HTTP/2 and OpenSSL; built
+without them the module compiles and uses the script sender exactly as before, and
+`curl_global_init` remains owned by `res_curl`.
+
+**One token, one installation (1.8.1).** A device row whose push token matches another row
+of the same account is treated as the same app installation re-keyed: the stale row is
+removed from the cache, the store and the log (`collapsed`). Apple and Google both define a
+push token as identifying one app installation, so two rows holding the same live token
+cannot be two handsets. This closes a leak nothing else could clean — a client that stops
+sending its device identifier mid-session re-keys itself under a fallback name, and the
+account then receives **two notifications per call**, which neither the logout delete (one
+named row) nor the dead-token purge (both rows carry the same *valid* token) can resolve.
+The boot-time preload runs the same path, so an existing store cleans itself on restart.
 
 ## Self-call ringing (1.8.0)
 

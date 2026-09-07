@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.8.0**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.8.1**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -41,6 +41,18 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.8.1
+
+The mobile push notifications now leave from **inside the driver**, and a device can no
+longer occupy two rows of the same account.
+
+- **Native in-process push sender.** Waking a sleeping phone used to fork a helper script per device per call: a fresh TLS handshake to Apple every time, interpreter start-up, and the sends serialised one child at a time — **1341 ms per notification** measured in production. `chan_sofia` now runs **one bounded queue and one event-driven thread** that multiplexes several notifications at once over **persistent HTTP/2 connections** to APNs (production and sandbox) and FCM, as Apple's guidance prescribes. The APNs ES256 JWT and the Google OAuth token are signed with OpenSSL and cached in-thread. Same box: **228–332 ms cold, ~120 ms warm**, and several devices wake concurrently instead of one after another.
+- **Nothing changes on the phone.** Payloads are byte-identical to the previous sender and so are the result strings, so dead-token detection, automatic purge, `last_result` and the push log behave exactly as before.
+- **`push_sender = native | script`** (default `native`) selects the transport and is re-read on `sip reload`, so switching is a live A/B. Anything that would stop a notification going out — no libcurl, no HTTP/2, `res_curl` unavailable, an unreadable credential — falls back to the script sender **per job** and warns once a minute rather than dropping the push.
+- **One token, one installation.** A device row whose push token matches another row of the same account is the same app installation re-keyed, so the stale row is dropped. This closes a duplicate-notification leak that neither the logout delete nor the dead-token purge could clean, because both rows carried the same *valid* token.
+
+See [[Chan-Sofia]] → *Mobile Push Wake-up*.
 
 ## What is new in 1.8.0
 
