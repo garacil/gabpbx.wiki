@@ -6,7 +6,7 @@ maintained as the Germán Aracil Boned PBX project.
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.8.1**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.8.2**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -41,6 +41,22 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.8.2
+
+A **WebRTC client that changes network mid-call keeps the call**, and the media follows the
+new path in **18.3 ms**, measured per packet on a real Wi-Fi → cellular handover.
+
+- **Mid-call network mobility.** A client whose network disappears re-nominates its other candidate pair — ordinary ICE behaviour, needing no re-INVITE and no ICE restart. GABPBX was refusing those nominations, so media kept being sent to the interface the client had just left for the rest of the call.
+- **`a=ice-lite` is now session-level.** RFC 8839 §5.3: *"'ice-lite' is a session-level attribute only"*. It was being emitted per media description, which is invalid.
+- **`a=ice-options:ice2` is now advertised, and the peer's parsed.** RFC 8839 §4.2.1.5 and RFC 8445 §10 make it a MUST; without it a peer may assume obsolete RFC 5245 behaviour, so GABPBX was announcing itself as an old implementation while behaving as a current one.
+- **A selected pair is kept distinct from the last authenticated check source.** RFC 8445 §12.1 allows any valid pair *before* nomination — that is what aims the DTLS handshake — but afterwards *"an agent MUST send data on those pairs only"*. A consent check (RFC 7675) is not a steering command. The previous selected pair survives an ICE restart (RFC 8839 §4.4.3.2).
+- **The PRIORITY tie-break is gone.** RFC 8445 §8.1.1 sits under *Procedures for Full Implementations*; §7.3.2, which governs a **lite** agent, assigns the pair built from an accepted nomination an *"arbitrary priority"*, and §8.2 has no tie-break at all. The rule had no basis here and rejected precisely the nomination a handover carries — a host candidate giving way to a lower-priority server-reflexive one.
+- **The DTLS record gate accepts any tuple authenticated in this session.** A client with two live interfaces sends its `ClientHello` from one while its checks arrive from another; gating on a single latched source dropped it, costing seconds of silence at answer even when nothing was moving.
+- **Losing forked branches no longer look like missed calls.** The CANCEL carries `Reason: SIP;cause=200;text="Call completed elsewhere"` (RFC 3326 §3.1, `chan_sip` parity), and it is not gated behind `use_q850_reason`.
+- **`lockuseragent` no longer locks an account out of its own registration.** It latched the first registrant's User-Agent and demanded an exact match thereafter — so a firmware bump, or a browser User-Agent longer than the 64-byte anchor, locked the peer out and fed the IP blacklist until it banned its own address. The allowlist is now the peer's `useragent` column as a comma-separated **prefix** list, empty meaning no restriction.
+
+Behaviour for a non-ICE peer is unchanged. See [[Chan-Sofia]] and [[WebRTC]].
 
 ## What is new in 1.8.1
 

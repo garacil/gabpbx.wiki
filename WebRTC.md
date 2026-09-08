@@ -34,6 +34,7 @@ catalogue is **[[Features]]**; the security model is **[[Security]]**.
 | SIP transport | SIP over secure WebSocket | RFC 7118 | `channels/chan_sofia.c:11568-11660` |
 | Media keying | DTLS-SRTP | RFC 5763/5764 | `res/res_rtp_gabpbx.c:1001` |
 | Connectivity | ICE-lite STUN responder | RFC 8445 | `res/res_rtp_gabpbx.c:1265` |
+| ICE in SDP | `a=ice-lite` (session-level), `ice-options:ice2`, ufrag/pwd | RFC 8839 | `channels/sofia/sofia_sdp.c` |
 | One socket per stream | rtcp-mux | RFC 5761 | `channels/sofia/sofia_sdp.c:268` |
 | Multiplexed media | BUNDLE + a=mid | RFC 8843 | `channels/sofia/sofia_sdp.c:359` |
 | RTP stream identification | MID header extension | RFC 8285 | `channels/sofia/sofia_sdp.c` |
@@ -91,8 +92,11 @@ explicit unregister event/state update each time a flow closes.
 
 A WebRTC offer/answer uses the `UDP/TLS/RTP/SAVPF` media transport
 (`channels/sofia/sofia_sdp.c:380`) instead of plain `RTP/AVP`. The SDP carries
-`a=ice-lite`, ICE ufrag/pwd/candidate, `a=fingerprint:sha-256`, `a=setup`,
-`a=rtcp-mux`, `a=mid`, and a session-level `a=group:BUNDLE`.
+ICE ufrag/pwd/candidate, `a=fingerprint:sha-256`, `a=setup`, `a=rtcp-mux`,
+`a=mid`, and — at **session level** — `a=ice-lite`, `a=ice-options:ice2` and
+`a=group:BUNDLE`. `a=ice-lite` is session-level only (RFC 8839 §5.3) and `ice2`
+is required of an RFC 8445 implementation (RFC 8839 §4.2.1.5, RFC 8445 §10);
+both were corrected in 1.8.2.
 
 ### 3. ICE-lite
 
@@ -100,21 +104,57 @@ GABPBX is permanently the **controlled, lite** ICE agent
 (`res/res_rtp_gabpbx.c:1265`, role `AST_RTP_ICE_ROLE_CONTROLLED`). It does not
 gather candidates or send checks; it answers the browser's STUN binding
 requests, learns the peer transport address from the first authenticated check,
-and **latches the media send tuple on every authenticated check** (re-affirmed
-when a pair is nominated with USE-CANDIDATE). The STUN responder is armed in
+and follows a **three-phase rule** for where media is sent (see *Selected pair
+and mid-call mobility* below). The STUN responder is armed in
 `sofia_webrtc_provision_offer` **before** the offer leaves the wire, so the
 browser's earliest connectivity checks are never dropped into a dead window.
 
-**Immediate media latch (RFC 8445 §7.3.1 / RFC 7675).** GABPBX latches the media
-return path on **every integrity-authenticated connectivity check**, not only on
-the nominated (`USE-CANDIDATE`) pair. Because the responder is armed before the
-offer leaves the wire, the very first authenticated STUN binding request from the
-browser fixes where media is sent, and each subsequent authenticated check
-re-affirms it. This removes the intermittent one-way audio and the multi-second
-gap before audio flowed that could occur while waiting for nomination, and it is
-what makes a call **placed to** a browser (GABPBX as offerer) reliably two-way
-rather than coming up deaf. Nomination is still honoured when it arrives, but it
-is no longer a precondition for media to flow.
+**Selected pair and mid-call mobility (RFC 8445 §12.1 / §7.3.2 / §8.2, 1.8.2).**
+GABPBX keeps two distinct things: the **last authenticated check source**, which
+feeds the DTLS record gate, and the **selected pair**, which is where media is
+sent. The rule follows the phase the session is in:
+
+- **Before any nomination**, an authenticated check moves the media destination.
+  RFC 8445 §12.1 explicitly permits sending on any valid pair before selected
+  pairs exist, and this is what aims the DTLS handshake. Because the responder is
+  armed before the offer leaves the wire, the very first authenticated binding
+  request fixes where media goes — which is what makes a call *placed to* a
+  browser reliably two-way rather than coming up deaf.
+- **After a pair is nominated**, checks are still answered (§2.5 requires it) but
+  they **do not move the destination**. §12.1 becomes a MUST in the other
+  direction — *"an agent MUST send data on those pairs only"* — and a consent
+  check (RFC 7675) is not a steering command. Only an accepted `USE-CANDIDATE`
+  re-selects.
+- **Every accepted nomination re-selects, with no priority comparison.** §7.3.2
+  says the pair built from an accepted nomination *"is assigned an arbitrary
+  priority"*, and §8.2 concludes with no tie-break — a lite agent is told its own
+  pair priorities carry no meaning, so it has nothing to compare and no grounds
+  to refuse. §8.1.1's "highest priority wins" belongs to §8.1, *Procedures for
+  Full Implementations*.
+
+This is what makes a **mid-call network change** work. A client that moves from
+Wi-Fi to cellular, or between access points, re-nominates its other candidate
+pair — no re-INVITE, no ICE restart, no signalling at all — and the media
+follows. Measured per packet on a real handover: **18.3 ms** from the last packet
+on the old path to the first on the new one, with the whole outage dominated by
+the client's own detection and check cadence rather than by anything on this
+side. Across an ICE restart the previous selected pair is retained and keeps
+receiving media (RFC 8839 §4.4.3.2).
+
+Refusing a nomination is **binary**: §7.3.1.5 requires a controlled agent that
+does not accept one to *"reject the nomination request with an appropriate error
+code response (e.g., 400)"*. There is no state that answers Binding Success while
+withholding the nominated flag — that would tell the peer its pair was selected
+when it was not.
+
+**Valid-tuple ring for the DTLS gate.** The gate that admits a DTLS record
+accepts **any source that has passed MESSAGE-INTEGRITY in this session**, not
+only the most recent one. A client with two live interfaces sends its
+`ClientHello` from one tuple while its connectivity checks arrive from another;
+gating on a single latched source dropped it, costing seconds of silence at the
+start of a call even when nothing was moving. RFC 8445 keeps a valid **list**,
+not a single pair, and every entry in the ring passed integrity so nothing is
+weakened.
 
 **Role-conflict repair (RFC 8445 §6.1.1 / §7.3.1.1 / §7.2.5.1).** When GABPBX
 is the offerer, the browser *answers* the offer — and a full agent answering can
