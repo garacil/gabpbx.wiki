@@ -1395,16 +1395,19 @@ and maximises handset interoperability. Set `both` or `sha256` to opt into SHA-2
 
 ### Lock User-Agent (Per-Peer Hardening)
 
-`chan_sofia` carries `chan_sip`'s `lockuseragent` flag and adds an optional
-prefix-list mode that addresses the cases the strict anchor cannot serve.
+`chan_sofia` carries `chan_sip`'s `lockuseragent` flag: when it is on, only the
+User-Agents the operator has declared may register the peer.
 
-Two operating modes, selected by whether `lockuseragent_prefixes` is empty:
+The allowlist is the peer's own `useragent` value (realtime column `useragent`;
+`lockuseragent_prefixes` is a `sofia.conf`-only alias for the same field), a
+comma-separated list of **prefixes**. There is no capture-on-first-REGISTER
+anchor: the driver never invents an allowlist.
 
 | `lockuseragent` | `lockuseragent_prefixes` | Behaviour                                                                                                                                                          |
 | :-------------- | :----------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `no` (default)  | any value                | No gate. Default.                                                                                                                                                  |
-| `yes`           | empty                    | Strict-anchor mode (`chan_sip` parity). First successful REGISTER captures the `User-Agent:` header; subsequent REGISTERs with a different UA are silently rejected. |
-| `yes`           | non-empty                | Prefix-list mode. Capture is bypassed. A REGISTER passes when its `User-Agent:` header starts (case-insensitive) with ANY listed prefix.                            |
+| `yes`           | empty                    | **No restriction** (`chan_sip` parity: `chan_sip.c:15935` short-circuits on an empty peer `useragent`). Turning the flag on alone changes nothing.                  |
+| `yes`           | non-empty                | Prefix-list mode. A REGISTER passes when its `User-Agent:` header starts (case-insensitive) with ANY listed prefix; no match is rejected.                           |
 
 Configuration:
 
@@ -1414,7 +1417,7 @@ type=peer
 host=dynamic
 secret=...
 lockuseragent=yes
-lockuseragent_prefixes=Yealink SIP-T,Grandstream GRP,MicroSIP/
+useragent=Acme SIP-T,Acme GRP,SomeSoftphone/
 ```
 
 Properties:

@@ -1,4 +1,6 @@
-# GABPBX 1.4.2
+# GABPBX 1.8.2
+
+[gabpbx.org](https://gabpbx.org/) · [es](https://gabpbx.org/es/)
 
 - [[Home]]
 - [[Architecture]]

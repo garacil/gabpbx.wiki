@@ -3,6 +3,8 @@
 GABPBX is a GPLv2 open source PBX based on the Asterisk architecture and
 maintained as the Germán Aracil Boned PBX project.
 
+Project website: <https://gabpbx.org/> · en español: <https://gabpbx.org/es/>
+
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
