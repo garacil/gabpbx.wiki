@@ -290,6 +290,18 @@ Enable:
 Codec Translators -> codec_opus
 ```
 
+The **Ogg Opus file format** (`format_ogg_opus`, `.opus` files, since 1.9.0) additionally
+needs **libogg**: install `libogg-dev` before `./configure` and check that it reports
+`OGG=1` (`grep ^OGG build_tools/menuselect-deps`); without it the module is silently left
+out of the build. At run time the box needs `libogg0` and `libopus0`. With `autoload=no`
+add `load => format_ogg_opus.so` to `modules.conf`. `opus-tools` (`opusinfo`, `opusdec`)
+is optional and only used to verify files.
+
+```sh
+apt install libogg-dev            # build
+apt install libogg0 libopus0      # run time (usually already present)
+```
+
 Verify after startup:
 
 ```text
