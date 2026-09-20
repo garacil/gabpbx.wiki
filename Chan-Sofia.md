@@ -2687,6 +2687,32 @@ operators should see without enabling debug.
 Use AMI events for monitoring registration, transfer behavior, authentication
 failures, call limits, DNS changes and session timer refreshes.
 
+### Registration events, per device
+
+Every state-change `PeerStatus` names the device it is about: `RegContact` (the
+full Contact URI) and `InstanceId` (the phone's RFC 5626 `+sip.instance`, empty
+when the phone sends none). A call ringing on several devices of one account is
+still one event, with no device.
+
+- `PeerStatus: Registered` is emitted on every 200 OK to a REGISTER, refreshes
+  included. Its `Expire` is the **granted** TTL, the same value as the 200 OK
+  `Expires` (the primary Contact's `;expires=` parameter, else the `Expires`
+  header, capped at `maxexpiry`; 0 only when every Contact de-registers). A
+  consumer that expires an account `Expire` + a grace after its last `Registered`
+  can rely on it: a SIP.js phone that sends `Expires: 360` with `;expires=3600`
+  is granted 3600 and the event now says 3600.
+- `PeerStatus: RegisterExpired` says one binding is gone while the account keeps
+  others (`Cause: Expired`, from the active expiry sweep, `ContactsRemaining` ≥ 1),
+  or that a binding's ws/wss/tcp/tls socket closed (`Cause: Flow closed`, where
+  `ContactsRemaining` may be 0). The binding is removed the instant its flow
+  closes; the account-level `Unregistered` on a flow close stays gated by
+  `flowclose_emit_unregister` (default `no`), so a browser reload does not flap
+  the BLF or the regexten, while a consumer keeping one entry per device can
+  drop the device at once.
+- `PeerStatus: Unregistered` means no binding is left. `Cause` is `Unregister`
+  (explicit), `Expired` (the last binding lapsed), `Wildcard`, `CLI`, or
+  `Flow closed` (only with `flowclose_emit_unregister=yes`).
+
 ## Dialplan Applications
 
 `chan_sofia` registers SIP-compatible applications:

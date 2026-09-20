@@ -55,6 +55,22 @@ Opus call is **at the right level**.
 
 **Rebuild every module**: the filestream structure changed layout. Nothing changes on the SIP wire.
 
+### Fixes on `main` after 1.9.0
+
+- **A binding whose socket closes is reported as a device.** When a ws/wss/tcp/tls registration's
+  connection closes, `chan_sofia` emits `PeerStatus: RegisterExpired` with `Cause: Flow closed`,
+  `RegContact`, `InstanceId` and `ContactsRemaining` (which can be 0). Before, the binding was removed
+  silently, so a presence consumer keeping one entry per device held it for ever; a browser softphone
+  without `+sip.instance` then came back with a new Contact as a new device. The account-level
+  `Unregistered` on a flow close stays gated by `flowclose_emit_unregister`.
+- **`PeerStatus: Registered` carries the granted TTL.** `Expire` is now the same value as the 200 OK
+  `Expires` (the Contact's `;expires=` parameter wins, RFC 3261 §10.3), not the request header: a SIP.js
+  phone sending `Expires: 360` with `;expires=3600` was reported as 360 and expired by consumers 7 minutes
+  after every refresh.
+- **Only udp and tcp on the SIP port.** The listener URL had no transport list, so the stack also bound a
+  WebSocket listener on the SIP port and a plain SIP-over-TCP connection was answered `HTTP/1.1 400` at
+  random; the URL is now `;transport=udp,tcp`, with ws/wss on their own ports. A restart is needed once.
+
 ## What is new in 1.8.2
 
 A **WebRTC client that changes network mid-call keeps the call**, and the media follows the
