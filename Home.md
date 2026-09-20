@@ -60,7 +60,7 @@ Opus call is **at the right level**.
 - **A binding whose socket closes is reported as a device.** When a ws/wss/tcp/tls registration's
   connection closes, `chan_sofia` emits `PeerStatus: RegisterExpired` with `Cause: Flow closed`,
   `RegContact`, `InstanceId` and `ContactsRemaining` (which can be 0). Before, the binding was removed
-  silently, so a presence consumer keeping one entry per device held it for ever; a browser softphone
+  silently, so a consumer keeping one entry per device held it for ever; a browser softphone
   without `+sip.instance` then came back with a new Contact as a new device. The account-level
   `Unregistered` on a flow close stays gated by `flowclose_emit_unregister`.
 - **`PeerStatus: Registered` carries the granted TTL.** `Expire` is now the same value as the 200 OK
