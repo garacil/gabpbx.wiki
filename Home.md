@@ -8,7 +8,7 @@ Project website: <https://gabpbx.org/> · en español: <https://gabpbx.org/es/>
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.9.0**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.9.1**. It completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -44,18 +44,21 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
-## What is new in 1.9.0
+## What is new in 1.9.1
 
-GABPBX can now **record, play and convert `.opus` files**, and a recording taken from an
-Opus call is **at the right level**.
+A maintenance release. A phone woken by a push notification now sees who is calling, and the
+per-device registration events a monitoring consumer relies on are correct.
 
-- **Ogg Opus file format (`format_ogg_opus`, RFC 7845).** Standard `.opus` files carrying **native Opus packets**, as `format_g729` does for G.729: `Record`/`MixMonitor`/`Monitor` on an Opus leg store the packets **verbatim** (no decode, no re-encode); `file convert prompt.alaw prompt.opus` and back; `Playback` of a `.opus` prompt to an Opus endpoint is a **passthrough**, to any other endpoint the core builds `opus → slin → codec`. Headers, one packet per Ogg packet, 48 kHz granule positions, the end-of-stream page and the pre-skip (queried from libopus with `OPUS_GET_LOOKAHEAD`, not hard-coded) follow the RFC; files pass Xiph's `opusinfo` clean and decode with `opusdec` within 0.1 dB of the source. Needs `libogg` (`libogg-dev` to build, `libogg0` at run time; `./configure` must report `OGG=1`). See [[Codecs-and-Formats]].
-- **Recordings from Opus calls at the right level.** `struct ast_filestream.lastwriteformat` was a 32-bit `int`; formats above bit 31 (Opus is bit 34, G.719 and SPEEX16 bits 32-33) truncated to 0, so `ast_writestream()` **freed and rebuilt the translation path — decoder and destination encoder — on every 20 ms packet**, and each packet was decoded as the first packet of a stream. A −15 dB input recorded at −26 dB to A-law/µ-law, −14 dB to GSM and −4.5 dB (clipping) to G.729. Live calls were never affected (the bridge uses the channel's read translator). The field is now `format_t`.
-- **`ast_openvstream()` use-after-free.** The video-file lookup walked every bit up to the top of the video mask, which in this tree runs through the audio bits above 31: an Opus-native channel playing a prompt present as `.opus` had the audio file re-opened as a "video stream", `chan->stream` closed under `ast_streamfile()`, and playback continued on a freed filestream (SIGSEGV). Non-video bits are now skipped; the same latent path existed for `.g719`.
-
-**Rebuild every module**: the filestream structure changed layout. Nothing changes on the SIP wire.
-
-### Fixes on `main` after 1.9.0
+- **The push wake-up that assists a ringing call names the caller.** When an account has
+  push-only devices alongside registered ones, the registered ones ring straight away and the
+  sleeping ones are woken with a notification carrying the same Call-ID, so a woken device can
+  join the same call as an extra branch. That notification was built with the placeholder
+  `assist` in both of its caller fields, and those are the two fields the payload delivers to
+  the device, so a phone woken this way announced the call as coming from `assist`. The identity
+  now comes from the channel, from the same place and under the same lock the parked-call push
+  already uses, with the number falling back to `unknown` and the display name to the number.
+  The push log still records these wake-ups under the reason `assist`, which is what
+  distinguishes them from a parked call in `sip show push`.
 
 - **A binding whose socket closes is reported as a device.** When a ws/wss/tcp/tls registration's
   connection closes, `chan_sofia` emits `PeerStatus: RegisterExpired` with `Cause: Flow closed`,
@@ -70,6 +73,17 @@ Opus call is **at the right level**.
 - **Only udp and tcp on the SIP port.** The listener URL had no transport list, so the stack also bound a
   WebSocket listener on the SIP port and a plain SIP-over-TCP connection was answered `HTTP/1.1 400` at
   random; the URL is now `;transport=udp,tcp`, with ws/wss on their own ports. A restart is needed once.
+
+## What is new in 1.9.0
+
+GABPBX can now **record, play and convert `.opus` files**, and a recording taken from an
+Opus call is **at the right level**.
+
+- **Ogg Opus file format (`format_ogg_opus`, RFC 7845).** Standard `.opus` files carrying **native Opus packets**, as `format_g729` does for G.729: `Record`/`MixMonitor`/`Monitor` on an Opus leg store the packets **verbatim** (no decode, no re-encode); `file convert prompt.alaw prompt.opus` and back; `Playback` of a `.opus` prompt to an Opus endpoint is a **passthrough**, to any other endpoint the core builds `opus → slin → codec`. Headers, one packet per Ogg packet, 48 kHz granule positions, the end-of-stream page and the pre-skip (queried from libopus with `OPUS_GET_LOOKAHEAD`, not hard-coded) follow the RFC; files pass Xiph's `opusinfo` clean and decode with `opusdec` within 0.1 dB of the source. Needs `libogg` (`libogg-dev` to build, `libogg0` at run time; `./configure` must report `OGG=1`). See [[Codecs-and-Formats]].
+- **Recordings from Opus calls at the right level.** `struct ast_filestream.lastwriteformat` was a 32-bit `int`; formats above bit 31 (Opus is bit 34, G.719 and SPEEX16 bits 32-33) truncated to 0, so `ast_writestream()` **freed and rebuilt the translation path — decoder and destination encoder — on every 20 ms packet**, and each packet was decoded as the first packet of a stream. A −15 dB input recorded at −26 dB to A-law/µ-law, −14 dB to GSM and −4.5 dB (clipping) to G.729. Live calls were never affected (the bridge uses the channel's read translator). The field is now `format_t`.
+- **`ast_openvstream()` use-after-free.** The video-file lookup walked every bit up to the top of the video mask, which in this tree runs through the audio bits above 31: an Opus-native channel playing a prompt present as `.opus` had the audio file re-opened as a "video stream", `chan->stream` closed under `ast_streamfile()`, and playback continued on a freed filestream (SIGSEGV). Non-video bits are now skipped; the same latent path existed for `.g719`.
+
+**Rebuild every module**: the filestream structure changed layout. Nothing changes on the SIP wire.
 
 ## What is new in 1.8.2
 
