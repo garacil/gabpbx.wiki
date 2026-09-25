@@ -1080,11 +1080,22 @@ Sofia REGISTER REJECT (unknown peer): user='9999' ip=203.0.113.7:41020 useragent
 
 - **Failures always log** — `REJECT` with the reason: `unknown peer`, `ACL`,
   `auth`, `interval too brief`, `user-agent lock`, or `max contacts`.
-- **Successes log only on a state change** — a new registration, an unregister,
-  or a contact add / remove / move — not on every keepalive refresh, so a fleet of
-  phones re-registering each minute does not flood the log.
+- **Successes log once per account, then only when something changes** — the
+  `NOTICE` is emitted on the first REGISTER an account completes, and afterwards
+  only when the source **IP address** or the `User-Agent` differs from the one
+  last reported. The source **port is deliberately ignored**: a handset behind
+  NAT picks a new one on every refresh, and a browser client whose WebSocket
+  flow closes comes straight back with a new `Contact`, so both really do add,
+  move and remove bindings on every REGISTER — gating on "did a binding change?"
+  alone let them repeat an identical line every minute, all day.
+- **Everything else goes to `debug`, with the same text** — routine refreshes at
+  `core set debug 2`, and the `flow closed` line at `core set debug 1` — so the
+  full stream is one command away when you are chasing a registration problem.
+- **Failures are never de-duplicated**: every `REJECT` is a `NOTICE`.
 - The line is `NOTICE` (not a `sip set debug` or verbose trace), so it appears at
-  default log levels, and is independent of the AMI `PeerStatus` event.
+  default log levels, and is independent of the AMI `PeerStatus` event — the AMI
+  events and the device-state updates still fire on **every** transition, so a
+  monitoring consumer sees exactly what it saw before.
 
 ### Monitoring Outbound Registrations
 
