@@ -72,7 +72,9 @@ kept it for the life of the process. Nothing to configure; one restart.
   crashes.** Readers no longer hold a global mutex while they consume a cached result; a clear
   racing a lookup keeps the counters coherent; `realtime show pgsql status`, which read one slot
   past the connection pool and could kill the process, stops at the last slot; the default
-  `max_items` is 200000 with one bucket per entry. See [[PostgreSQL-Realtime-Cache]].
+  `max_items` is 200000 with one bucket per entry; and a caller that finds all 31 pooled connections
+  busy now sleeps until one is handed back, instead of spinning a core with the pool lock held.
+  See [[PostgreSQL-Realtime-Cache]].
 - **The REGISTER log no longer repeats itself** (on `main` since 1.9.1): one `NOTICE` per account,
   then only when the source IP or the `User-Agent` changes; the rest goes to `debug`. See
   *Registration Outcome Logging* in [[Chan-Sofia]].
