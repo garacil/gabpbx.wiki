@@ -1,4 +1,4 @@
-# GABPBX 1.9.1
+# GABPBX 1.9.7
 
 [gabpbx.org](https://gabpbx.org/) · [es](https://gabpbx.org/es/)
 

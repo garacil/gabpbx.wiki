@@ -44,6 +44,34 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
+## What is new in 1.9.7
+
+A memory release. The Sofia-SIP handle the stack creates for every incoming request is now
+released the moment `chan_sofia` has queued its final response; before, five kinds of request
+kept it for the life of the process. Nothing to configure; one restart.
+
+- **Every REGISTER over udp leaked its handle** — the 401 challenge and the 200 OK alike, about
+  2 KB each, 100 MB per 48 000 REGISTERs, so a registrar's memory grew with its registrations and
+  an unauthenticated flood could grow it from outside. The handle is now destroyed in one place
+  right after the response is queued, unless something owns it: the flow watch of a
+  tcp/tls/ws/wss binding, or the delayed challenge timer of a User-Agent-lock rejection, which
+  destroys it once the 401 has left.
+- **Out-of-dialog INFO, REFER and NOTIFY, and an INVITE rejected before it becomes a call, leaked
+  theirs too** — REFER, NOTIFY and INVITE with a dialog leg attached. All reap the handle behind
+  the queued response through one guarded helper that never touches a handle bound to a live
+  dialog.
+- Verified on a live registrar: the handle count stays flat under REGISTER floods of both kinds
+  and under out-of-dialog INFO, REFER and NOTIFY; two consecutive 48 000-REGISTER storms leave
+  memory at the same level; the replies on the wire are unchanged and no 500 is produced.
+- **A NOTIFY that matches no subscription is answered 481** (RFC 6665 §4.1.3), not 200; an
+  out-of-dialog INFO keeps its 200, as RFC 6086 asks nothing of the receiver.
+- **`SofiaMessageSend` and `astBridge` are in the XML documentation** — `manager show command
+  SofiaMessageSend` and `core show application astBridge` answer, and the two start-up warnings
+  about them are gone.
+- **The REGISTER log no longer repeats itself** (on `main` since 1.9.1): one `NOTICE` per account,
+  then only when the source IP or the `User-Agent` changes; the rest goes to `debug`. See
+  *Registration Outcome Logging* in [[Chan-Sofia]].
+
 ## What is new in 1.9.1
 
 A maintenance release. A phone woken by a push notification now sees who is calling, and the

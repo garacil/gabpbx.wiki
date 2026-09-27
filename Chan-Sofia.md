@@ -357,6 +357,18 @@ together with a `sip reload` loop, run under a thread-debug (`DEBUG_THREADS`)
 build so held locks and lock order can be inspected with `core show locks`. The
 current driver passes that load with no crash, deadlock or memory error.
 
+Every out-of-dialog request the driver answers is also a memory question. Sofia-SIP
+creates a fresh handle for each such request and, once the application has been
+given it, never frees it, whatever the final status. `chan_sofia` therefore destroys
+that handle itself as soon as the final response is queued — a REGISTER, an
+OPTIONS, a MESSAGE, an out-of-dialog INFO, REFER or NOTIFY, a rejected SUBSCRIBE,
+an INVITE rejected before its dialog object exists — through one guarded helper that
+never touches a handle bound to a live dialog. The only handles kept are the ones
+something owns: the flow watch of a tcp/tls/ws/wss binding, a pending delayed
+challenge, a subscription, a call. Since 1.9.7 a registrar's live handle count is
+verified to stay flat under REGISTER floods, where it used to grow by one per
+REGISTER.
+
 ## Source Map
 
 `chan_sofia` is built as one loadable module (`chan_sofia.so`) from a driver core plus a set of
