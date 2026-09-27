@@ -72,6 +72,14 @@ kept it for the life of the process. Nothing to configure; one restart.
   then only when the source IP or the `User-Agent` changes; the rest goes to `debug`. See
   *Registration Outcome Logging* in [[Chan-Sofia]].
 
+### Fixes on main after 1.9.7
+
+- **PostgreSQL realtime cache: reference-counted entries, and a status command that no longer
+  crashes.** Readers no longer hold a global mutex while they consume a cached result; a clear
+  racing a lookup keeps the counters coherent; and `realtime show pgsql status`, which read one
+  slot past the connection pool and could kill the process, stops at the last slot. See
+  [[PostgreSQL-Realtime-Cache]].
+
 ## What is new in 1.9.1
 
 A maintenance release. A phone woken by a push notification now sees who is calling, and the

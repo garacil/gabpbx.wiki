@@ -114,6 +114,20 @@ The cache can be cleared from the CLI:
 *CLI> realtime show pgsql cache clear ram
 ```
 
+### Implementation (since the fix after 1.9.7)
+
+The cache is a reference-counted container keyed by the SQL text. A lookup hands the
+reader a reference to an immutable entry, and the cached result is parsed with no lock
+held; an entry is never changed in place — a refresh after an invalidation builds a new
+entry and swaps it in, and the old one is freed when its last reader lets go. Membership
+and the item/size counters change together under one lock, so a `cache clear ram` racing
+a lookup or a refresh leaves the counters equal to what is really in the container. The
+earlier implementation kept one global mutex for the whole consumption of each cached
+result, which serialised every realtime read on the box against every other.
+
+`realtime show pgsql status` used to read one slot past the connection pool and could
+kill the process on a loaded box; it now stops at the last slot.
+
 ## SELECT Functions
 
 `[selectfunc]` lets PostgreSQL receive the generated realtime SQL through a
