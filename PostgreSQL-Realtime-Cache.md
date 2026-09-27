@@ -131,7 +131,9 @@ kill the process on a loaded box; it now stops at the last slot.
 The driver keeps a pool of 31 PostgreSQL connections, each lent to one thread for one query, so
 realtime queries from different threads run in parallel. When all 31 are busy, a caller now sleeps
 until one is handed back (and logs a warning every 5 s while the pool stays exhausted) instead of
-spinning a core with the pool lock held.
+spinning a core with the pool lock held. Escaping a value borrows a connection the same way, and
+`realtime show pgsql status` only inspects idle connections. Unloading the module stops the
+invalidation listener and closes every pooled connection.
 
 ## SELECT Functions
 
