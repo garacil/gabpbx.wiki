@@ -114,7 +114,7 @@ The cache can be cleared from the CLI:
 *CLI> realtime show pgsql cache clear ram
 ```
 
-### Implementation (since the fix after 1.9.7)
+### Implementation (since 1.9.7)
 
 The cache is a reference-counted container keyed by the SQL text. A lookup hands the
 reader a reference to an immutable entry, and the cached result is parsed with no lock
