@@ -60,7 +60,7 @@ requirements=warn
 ;dbpass=change-this-password
 
 [cache]
-max_items=8000
+max_items=200000
 max_size=5120000
 
 [networkupd]
@@ -98,7 +98,7 @@ The cache has two limits:
 
 ```ini
 [cache]
-max_items=8000
+max_items=200000
 max_size=5120000
 ```
 
