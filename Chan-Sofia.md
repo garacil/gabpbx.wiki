@@ -1033,16 +1033,56 @@ binding carries an active call.
 **all** expired returns `CHANUNAVAIL` instead of being routed to a stale
 binding, so a call is never forked into a contact that is known to be gone.
 
-Outbound registration is also supported through register-style peers. Related
-retry controls:
+### Outbound registration (`register =>`)
+
+`chan_sofia` registers to an upstream registrar from a `register =>` line in `[general]`, with
+the `chan_sip` syntax:
+
+```ini
+register => [peer?][transport://]user[@domain][:secret[:authuser]]@host[:port][/extension][~expiry]
+
+register => myuser:mypassword@sip.provider.example
+register => tcp://myuser:mypassword@sip.provider.example/1000~600
+; SIP domain different from the proxy of the line:
+register => 0033123456789@sip-domain.example:mypassword@line1.proxy.example
+```
+
+- `user` names the line; it shows up as a peer of that name (`sip show peer <user> detail`).
+- `@domain` is the registration domain when it is not the host the REGISTER is sent to: To and
+  From are `sip:user@domain`, the Request-URI `sip:domain` (`sip:domain:port` with a domain port,
+  written `user@domain:port:secret:authuser@host`), and the packet goes to `host:port`. With an
+  `outboundproxy`, the REGISTER follows its Route as every other request does.
+- `authuser` is the digest username when it is not `user`; `transport` is `udp` (default), `tcp`
+  or `tls` (default port 5061); `/extension` is the user part of the Contact, the one the provider
+  calls back (same as `callbackextension`); `~expiry` is the `Expires` asked for.
+- `peer?` is accepted for `chan_sip` compatibility and ignored: the line is its own peer.
+- The secret must not contain `:`; put it in double quotes when it contains `@`, `/` or `?`.
+
+Every REGISTER carries `Expires`: the line's `~expiry`, else `[general] defaultexpiry`. The
+Request-URI never carries the user (RFC 3261 §10.2). A `423 Interval Too Brief` is answered with
+the registrar's `Min-Expires`.
+
+A `401`/`407` challenge is answered with the line's credentials, at most three times per attempt;
+credentials the registrar has already refused are not sent again. A failed attempt (timeout,
+`5xx`, refused credentials) is retried every `registertimeout` seconds, up to `registerattempts`
+REGISTERs (`0` = forever; a successful registration resets the count). `403 Forbidden` and
+`404 Not Found` give the registration up until the next reload, as in `chan_sip`.
 
 ```ini
 registertimeout=20
 registerattempts=0
 ```
 
-`registertimeout` is the application-level retry interval for outbound
-registration. It is not the same as a SIP transaction timeout.
+`registertimeout` is the application-level retry interval for outbound registration. It is not
+the same as a SIP transaction timeout.
+
+`sip reload` follows the file: a line it adds or changes is registered within `registertimeout`
+seconds (the old binding is de-registered first), a line that is not registered is tried again,
+and a registered, unchanged line is left alone.
+
+`sip show registry` lists the lines: `Host` is where the REGISTER is sent, `Username` is
+`user[@domain[:port]]`. The AMI action `SIPshowregistry` returns the same, with `Domain` and
+`DomainPort` as in `chan_sip`.
 
 ### Connection-oriented binding flow-close (RFC 5626)
 

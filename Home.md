@@ -81,6 +81,20 @@ kept it for the life of the process. Nothing to configure; one restart.
   then only when the source IP or the `User-Agent` changes; the rest goes to `debug`. See
   *Registration Outcome Logging* in [[Chan-Sofia]].
 
+### Fixes on main after 1.9.7
+
+- **Outbound registration (`register =>`) works with registrars that challenge or that require
+  `Expires`.** Every REGISTER now carries `Expires` (the line's `~expiry`, else `defaultexpiry`);
+  some registrars answered `403 Forbidden` with `Warning: 390 Missing Expires` without it. A digest
+  challenge is answered on the request that was challenged — before, the answer was queued behind
+  it and never sent, so a challenged trunk stayed unregistered. A failed registration is retried
+  every `registertimeout` (`403`/`404` give it up until the next reload, as in `chan_sip`), and
+  `sip reload` registers the lines it adds or changes. The line takes the full `chan_sip` syntax,
+  `[peer?][transport://]user[@domain][:secret[:authuser]]@host[:port][/extension][~expiry]`, so a
+  provider whose SIP domain differs from the proxy of each line is registered as `user@domain`
+  while the REGISTER goes to the proxy; the Request-URI no longer carries the user (RFC 3261
+  §10.2). See *Outbound registration* in [[Chan-Sofia]].
+
 ## What is new in 1.9.1
 
 A maintenance release. A phone woken by a push notification now sees who is calling, and the
