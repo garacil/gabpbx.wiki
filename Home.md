@@ -112,6 +112,9 @@ kept it for the life of the process. Nothing to configure; one restart.
 - **`${SIPDOMAIN}` is set on incoming calls, as in `chan_sip`**: the host of the Request-URI, without
   its port. A dialplan rule that tests it (for example, calls addressed to a private `10.x` address)
   now matches. See *The extension of an incoming call* in [[Chan-Sofia]].
+- **A presence/BLF `SUBSCRIBE` watches the extension of its Request-URI, as in `chan_sip`**, not the
+  `To` user; the `To` still names the `entity` of the NOTIFY body. See *Presence and BLF* in
+  [[Chan-Sofia]].
 
 ## What is new in 1.9.1
 

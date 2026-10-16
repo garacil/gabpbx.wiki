@@ -2011,6 +2011,9 @@ Requirements and behavior:
   `exten => 211,hint,SIP/211`. With no hint the SUBSCRIBE is answered `404`.
 - The hint is looked up in `subscribecontext` (else the peer's context, else
   `default`).
+- The watched extension is the user part of the `SUBSCRIBE`'s Request-URI (`s` when it has none),
+  as in `chan_sip`; a %-escaped user with no hint as sent is tried decoded. The `To` names the
+  `entity` of the NOTIFY body.
 - `allowsubscribe` gates whether subscriptions are accepted (global + per-peer).
 - The driver provides a device-state callback for `SIP/<peer>`, so a hint over
   `SIP/<peer>` reflects offline (unregistered / unreachable), call-limit busy,
