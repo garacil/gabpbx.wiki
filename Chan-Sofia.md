@@ -1531,8 +1531,13 @@ Current behavior:
   address with `insecure=invite`) is never counted for a missing extension: the trunk gets its
   `404` without banning its own address.
 - Data structure: `ao2_container`.
-- Locked IPs are silently dropped.
-- No SIP error response is sent to locked IPs.
+- A locked IP's new requests are dropped before authentication, routing and the dialplan, but not
+  silently: the SIP stack has already opened a transaction for each one and closes it with an
+  answer. An `INVITE` gets `100 Trying` and `480 Temporarily Unavailable`; `REGISTER`, `SUBSCRIBE`,
+  `NOTIFY`, `MESSAGE` and `INFO` get `500`; `OPTIONS` (`200`) and an out-of-dialog `BYE` (`481`) are
+  answered by the stack before the blacklist is consulted.
+- Requests inside a call that is already up are let through, so phones that share a public address
+  with a locked source keep their calls.
 - When the table is full, the entry with the oldest `last_seen` is evicted
   (LRU) to make room for the new offender. The previous "FULL → reject"
   behaviour let an attacker rotating IPs past the cap escape blacklisting
@@ -1560,8 +1565,9 @@ Configuration (`[general]` in `sofia.conf`):
 blacklist_ban = 1440
 ```
 
-The silent-drop behavior is intentional and matches the desired security
-posture: once an address is locked, the PBX should look dead to that source.
+A locked address is therefore not invisible: it still learns that a SIP server answers on the
+port. What the lock stops is every attempt to authenticate, register or call from that address for
+`blacklist_ban` minutes.
 
 ## NAT And Addressing
 

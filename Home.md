@@ -105,6 +105,10 @@ kept it for the life of the process. Nothing to configure; one restart.
   five calls from a trunk to a missing extension banned the trunk's address for `blacklist_ban`
   minutes, and spoofing that address over UDP could get it banned on purpose. See *Blacklist* in
   [[Chan-Sofia]].
+- **The blacklist documentation says what a locked address receives.** Its new requests are dropped
+  before authentication, routing and the dialplan, but the SIP stack still answers each one (an
+  `INVITE` gets `480`, other pending requests `500`, `OPTIONS` `200`); the previous text promised a
+  silent drop. See *Blacklist* in [[Chan-Sofia]].
 
 ## What is new in 1.9.1
 
