@@ -1881,6 +1881,11 @@ the `404 Not Found` for an unknown extension and the `484 Address Incomplete` (`
 all follow it. On a `register =>` trunk the provider calls the Contact we registered, so the
 extension is the line's `/extension`, else `s`.
 
+The host of the Request-URI, without its port, is set on the channel as `${SIPDOMAIN}`, as in
+`chan_sip` (outbound calls leave it unset). A dialplan can use it to tell calls addressed to a
+private address, `${REGEX("^10\." ${SIPDOMAIN})}`, or to check it against the configured domains,
+`${CHECKSIPDOMAIN(${SIPDOMAIN})}`.
+
 ## Call Limits
 
 Options:

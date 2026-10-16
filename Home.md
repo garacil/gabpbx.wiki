@@ -109,6 +109,9 @@ kept it for the life of the process. Nothing to configure; one restart.
   before authentication, routing and the dialplan, but the SIP stack still answers each one (an
   `INVITE` gets `480`, other pending requests `500`, `OPTIONS` `200`); the previous text promised a
   silent drop. See *Blacklist* in [[Chan-Sofia]].
+- **`${SIPDOMAIN}` is set on incoming calls, as in `chan_sip`**: the host of the Request-URI, without
+  its port. A dialplan rule that tests it (for example, calls addressed to a private `10.x` address)
+  now matches. See *The extension of an incoming call* in [[Chan-Sofia]].
 
 ## What is new in 1.9.1
 
