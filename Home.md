@@ -94,6 +94,12 @@ kept it for the life of the process. Nothing to configure; one restart.
   provider whose SIP domain differs from the proxy of each line is registered as `user@domain`
   while the REGISTER goes to the proxy; the Request-URI no longer carries the user (RFC 3261
   §10.2). See *Outbound registration* in [[Chan-Sofia]].
+- **The extension of an incoming call comes from the Request-URI, as in `chan_sip`**, not from the
+  `To`. A call forwarded by another PBX (Request-URI = the new target, `To` = the number first called)
+  now reaches the target, and the `404` for an unknown extension is decided on the Request-URI
+  (RFC 3261 §8.2.2.1). A `register =>` line without `/extension` registers the Contact user `s`, as
+  in `chan_sip`, so its incoming calls land on `s`. See *The extension of an incoming call* in
+  [[Chan-Sofia]].
 
 ## What is new in 1.9.1
 

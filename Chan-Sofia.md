@@ -1054,7 +1054,9 @@ register => 0033123456789@sip-domain.example:mypassword@line1.proxy.example
   `outboundproxy`, the REGISTER follows its Route as every other request does.
 - `authuser` is the digest username when it is not `user`; `transport` is `udp` (default), `tcp`
   or `tls` (default port 5061); `/extension` is the user part of the Contact, the one the provider
-  calls back (same as `callbackextension`); `~expiry` is the `Expires` asked for.
+  calls back (same as `callbackextension`; `s` without it, as in `chan_sip`); `~expiry` is the
+  `Expires` asked for. Incoming calls on the trunk arrive on that Contact user (see *The extension
+  of an incoming call* below).
 - `peer?` is accepted for `chan_sip` compatibility and ignored: the line is its own peer.
 - The secret must not contain `:`; put it in double quotes when it contains `@`, `/` or `?`.
 
@@ -1856,6 +1858,17 @@ lost call in this scenario — the proxy emitting two final responses on
 one transaction — must be fixed at the proxy. This handler stops the
 ~32 s retransmit storm, clears the ghost media leg on the answering UA,
 and prevents the trailing `481` from the orphan `BYE`.
+
+## The extension of an incoming call
+
+The dialplan extension of an incoming INVITE is the user part of its **Request-URI**, `s` when it
+has none — as in `chan_sip`. The Request-URI names what the request is for; the `To` names the
+original recipient, which is somebody else on a forwarded call (RFC 3261 §8.2.2.1): a forward from
+another PBX arrives with the new target in the Request-URI and the number first called in the `To`,
+and goes to the target. A %-escaped user that does not match as sent is tried decoded. `${EXTEN}`,
+the `404 Not Found` for an unknown extension and the `484 Address Incomplete` (`allowoverlap=yes`)
+all follow it. On a `register =>` trunk the provider calls the Contact we registered, so the
+extension is the line's `/extension`, else `s`.
 
 ## Call Limits
 
