@@ -100,6 +100,11 @@ kept it for the life of the process. Nothing to configure; one restart.
   (RFC 3261 §8.2.2.1). A `register =>` line without `/extension` registers the Contact user `s`, as
   in `chan_sip`, so its incoming calls land on `s`. See *The extension of an incoming call* in
   [[Chan-Sofia]].
+- **A missing extension called by a matched peer no longer bans its address.** Only a guest INVITE
+  (no peer matched) to an extension the default context lacks counts toward the blacklist; before,
+  five calls from a trunk to a missing extension banned the trunk's address for `blacklist_ban`
+  minutes, and spoofing that address over UDP could get it banned on purpose. See *Blacklist* in
+  [[Chan-Sofia]].
 
 ## What is new in 1.9.1
 

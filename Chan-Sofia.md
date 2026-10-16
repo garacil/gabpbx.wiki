@@ -1525,6 +1525,11 @@ Current behavior:
 
 - Default table size: 1024 entries (`sofia_blacklist_max`).
 - Default lock threshold: 5 failures.
+- Counted failures: failed authentication or registration, and a guest INVITE (no peer matched) to
+  an extension that does not exist in the default context, which is how a scanner probes
+  extensions. A call from a matched peer (it passed its ACL and digest auth, or is trusted by
+  address with `insecure=invite`) is never counted for a missing extension: the trunk gets its
+  `404` without banning its own address.
 - Data structure: `ao2_container`.
 - Locked IPs are silently dropped.
 - No SIP error response is sent to locked IPs.
