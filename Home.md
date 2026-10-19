@@ -115,6 +115,11 @@ kept it for the life of the process. Nothing to configure; one restart.
 - **A presence/BLF `SUBSCRIBE` watches the extension of its Request-URI, as in `chan_sip`**, not the
   `To` user; the `To` still names the `entity` of the NOTIFY body. See *Presence and BLF* in
   [[Chan-Sofia]].
+- **An outbound call to a peer with `host=<name>` offers the real address, not `0.0.0.0`.** Our
+  address for the SDP and the `Contact` is worked out toward the address the name resolved to, as in
+  `chan_sip`; before, with `bindaddr=0.0.0.0`, the INVITE offered `c=IN IP4 0.0.0.0` and a `Contact`
+  at `0.0.0.0`, and providers answered `488 Not Acceptable Here`. Peers with an IP literal are
+  unchanged. See *Our address toward a peer* in [[Chan-Sofia]].
 
 ## What is new in 1.9.1
 

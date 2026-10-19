@@ -966,6 +966,20 @@ deliberate operator override) while direct-media redirection still takes precede
 The value is validated as an IP (a port is stripped; IPv6 is emitted unbracketed in
 SDP); an invalid value is ignored with a warning.
 
+### Our address toward a peer (`host=<name>`)
+
+The address offered in the SDP `o=`/`c=` and in the `Contact` of an outbound INVITE is the local
+address the kernel routes toward the peer; `externaddr` and `media_address` then apply as above.
+For a peer whose `host=` is a DNS name, the peer address is the one the name resolved to when the
+peer was loaded (refreshed by dnsmgr when it is enabled): the first A/AAAA record, which is where
+the INVITE goes, because its Request-URI carries the port (RFC 3263 §4.2) — as in `chan_sip`. A
+name that did not resolve at load is looked up again when the call is placed (`chan_sip` refuses
+that call). An unregistered `host=dynamic` peer with `defaultip=` uses that address.
+
+Before, a name was not resolved for this: with `bindaddr=0.0.0.0` the INVITE offered
+`c=IN IP4 0.0.0.0` and a `Contact` at `0.0.0.0`, which providers answer with `488 Not Acceptable
+Here` (RFC 3264 §8.4: `c=0.0.0.0` means no media is to be sent).
+
 ## Registration
 
 `chan_sofia` supports dynamic peer registration with multi-contact storage.
