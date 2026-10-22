@@ -117,6 +117,17 @@ of `chan_sip`; one restart.
   closed while its registration was still valid, a DNS error) ended the call before the next, live
   device was called. The fork now waits until every branch has been sent. See *When an outbound
   call fails* in [[Chan-Sofia]].
+- **A woken device can still take a call whose live devices failed first.** When an account has
+  some devices registered and others asleep behind a push token, the call rings the live ones and
+  wakes the others. If the only live binding failed at once (a dead connection), the call ended
+  before the woken device could join, and the push woke it for a call that was already over. The
+  call now waits for the woken devices, at most `push_wait` (default 24 s) and no longer than it
+  takes all of them to join. A `4xx`/`5xx` from the live device no longer ends such a call at once
+  either; a `6xx` still does. See *Mobile Push Wake-up* in [[Chan-Sofia]].
+- **A push wake-up no longer adds a branch to a call that is being ended.** A device woken while
+  every branch of its call had already failed could still be appended and ring for a call that was
+  over. A fork takes no new branch once the end of its call has been decided or a `6xx` has been
+  received.
 
 ## What is new in 1.9.7
 

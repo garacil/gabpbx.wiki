@@ -2199,6 +2199,16 @@ its wake REGISTER only after the user accepts the card — easily 10-30 s after 
 the entry stays open while the call rings: a **late** wake REGISTER gets its own branch
 appended (same Call-ID) and can still win the call.
 
+**Ringing the live devices and waking the others.** When an account has some devices
+registered and others reachable only through push, the call forks to the live bindings at
+once and wakes the others announcing the same Call-ID; a woken device's REGISTER appends its
+own branch to the ringing call. The fork is held open while a woken device may still join:
+if the live branches fail first — a dead connection that fails at once, or a `4xx`/`5xx` from
+the live device — the caller keeps hearing ringback until every pushed device has joined or
+`push_wait` runs out, and only then gets the best final response of the branches (RFC 3261
+§16.7 step 6). A `6xx` overrides the wait. No branch is appended once a device has answered,
+the end of the call has been decided, or a `6xx` has been received (RFC 3261 §16.7 step 5).
+
 **Setup.**
 
 ```ini
