@@ -212,6 +212,16 @@ as a **port-0** rejection in order (RFC 3264 §6) rather than 488-ing the whole
 session (`channels/sofia/sofia_sdp.c`). This is what lets a browser's
 audio+video+datachannel offer be answered cleanly.
 
+When GABPBX is the offerer (a call to a browser), its first INVITE carries the
+audio's ICE/DTLS lines (`ice-ufrag`, `ice-pwd`, `candidate`, `fingerprint`,
+`setup`, `tls-id`, the same values) in every bundled section too: the bundled
+`m=video` and the DataChannel `m=application`. RFC 8843 §7.1.3 asks that of an
+initial BUNDLE offer and JSEP (RFC 9429 §5.8.3) checks it per section; without
+them a strict browser refuses the whole offer, and another declines the
+DataChannel whenever video is offered. Re-INVITEs that GABPBX builds and answers
+keep the lines in the audio section only, as the same RFC section requires; a
+session refresh sent by the SIP stack repeats the first INVITE unchanged.
+
 ### 7. Video on its own transport
 
 Video does **not** ride the audio BUNDLE. The accepted/offered `m=video` is

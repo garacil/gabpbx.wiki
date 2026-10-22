@@ -105,6 +105,14 @@ of `chan_sip`; one restart.
   packetization-mode 1 gets video; `chan_sofia` reads it where the Sofia-SIP parser keeps it and
   relays it to both legs.
 
+### Fixes on main after 1.9.8
+
+- **A call to a browser offers a complete BUNDLE.** The first INVITE to a WebRTC endpoint now carries
+  the audio's ICE/DTLS lines in the bundled video and DataChannel sections too (RFC 8843 §7.1.3, JSEP
+  RFC 9429 §5.8.3). Without them a strict browser refused the whole offer, so it could answer no
+  incoming call, and another declined the DataChannel whenever video was offered. See *BUNDLE and
+  m-line handling* in [[WebRTC]].
+
 ## What is new in 1.9.7
 
 A memory release. The Sofia-SIP handle the stack creates for every incoming request is now
