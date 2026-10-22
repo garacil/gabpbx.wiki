@@ -128,6 +128,14 @@ of `chan_sip`; one restart.
   every branch of its call had already failed could still be appended and ring for a call that was
   over. A fork takes no new branch once the end of its call has been decided or a `6xx` has been
   received.
+- **Declining on one device stops the ringing on all of them.** When one device of a forked call
+  answered `603 Decline` or `600 Busy Everywhere`, the others went on ringing until they answered or
+  the `Dial` timeout ran out, and the decline was lost (`NOANSWER`). The other devices are now
+  cancelled at once, with the `6xx` in a `Reason` header, and the caller gets the `6xx`
+  (`DIALSTATUS=BUSY`) as soon as they have stopped (RFC 3261 §16.7 step 5). A device that answers
+  in that same instant still gets the call. Phones that send `603`/`600` from a reject or
+  do-not-disturb key now stop every device of the account. See *When an outbound call fails* in
+  [[Chan-Sofia]].
 
 ## What is new in 1.9.7
 

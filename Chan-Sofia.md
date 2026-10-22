@@ -701,6 +701,13 @@ A final error response to an outbound INVITE reaches the dialplan as it does wit
 - A forked call ends only once every branch has been sent and has failed. A binding that fails at
   once (a dead WebSocket flow, a DNS error) no longer ends the call before the account's other
   devices are even called.
+- A `6xx` from one device (`603 Decline`, `600 Busy Everywhere`) ends the ringing on all of them
+  (RFC 3261 §16.7 step 5). The other devices get a CANCEL carrying `Reason: SIP;cause=<6xx>;text=...`
+  (RFC 3326), plus the Q.850 value with `use_q850_reason=yes`, and no further device is rung or
+  woken by push. The caller gets the `6xx` once they have answered the CANCEL; a device that never
+  does is given up by the SIP stack after 32 s (64×T1, RFC 3261 §9.1). A device that answers `200`
+  before taking the CANCEL still gets the call. A `4xx`/`5xx` from one device does not stop the
+  others.
 - On a call already answered, a failed session-refresh re-INVITE ends the call with the status's
   cause.
 
@@ -2206,8 +2213,9 @@ own branch to the ringing call. The fork is held open while a woken device may s
 if the live branches fail first — a dead connection that fails at once, or a `4xx`/`5xx` from
 the live device — the caller keeps hearing ringback until every pushed device has joined or
 `push_wait` runs out, and only then gets the best final response of the branches (RFC 3261
-§16.7 step 6). A `6xx` overrides the wait. No branch is appended once a device has answered,
-the end of the call has been decided, or a `6xx` has been received (RFC 3261 §16.7 step 5).
+§16.7 step 6). A `6xx` overrides the wait and cancels the other branches (see *When an outbound
+call fails*). No branch is appended once a device has answered, the end of the call has been
+decided, or a `6xx` has been received (RFC 3261 §16.7 step 5).
 
 **Setup.**
 
