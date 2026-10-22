@@ -44,44 +44,14 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
-## What is new in 1.9.7
+## What is new in 1.9.8
 
-A memory release. The Sofia-SIP handle the stack creates for every incoming request is now
-released the moment `chan_sofia` has queued its final response; before, five kinds of request
-kept it for the life of the process. Nothing to configure; one restart.
-
-- **Every REGISTER over udp leaked its handle** — the 401 challenge and the 200 OK alike, about
-  2 KB each, 100 MB per 48 000 REGISTERs, so a registrar's memory grew with its registrations and
-  an unauthenticated flood could grow it from outside. The handle is now destroyed in one place
-  right after the response is queued, unless something owns it: the flow watch of a
-  tcp/tls/ws/wss binding, or the delayed challenge timer of a User-Agent-lock rejection, which
-  destroys it once the 401 has left.
-- **Out-of-dialog INFO, REFER and NOTIFY, and an INVITE rejected before it becomes a call, leaked
-  theirs too** — REFER, NOTIFY and INVITE with a dialog leg attached. All reap the handle behind
-  the queued response through one guarded helper that never touches a handle bound to a live
-  dialog.
-- Verified on a live registrar: the handle count stays flat under REGISTER floods of both kinds
-  and under out-of-dialog INFO, REFER and NOTIFY; two consecutive 48 000-REGISTER storms leave
-  memory at the same level; the replies on the wire are unchanged and no 500 is produced.
-- **A NOTIFY that matches no subscription is answered 481** (RFC 6665 §4.1.3), not 200; an
-  out-of-dialog INFO keeps its 200, as RFC 6086 asks nothing of the receiver.
-- **`SofiaMessageSend` and `astBridge` are in the XML documentation** — `manager show command
-  SofiaMessageSend` and `core show application astBridge` answer, and the two start-up warnings
-  about them are gone.
-- **PostgreSQL realtime cache: reference-counted entries, and a status command that no longer
-  crashes.** Readers no longer hold a global mutex while they consume a cached result; a clear
-  racing a lookup keeps the counters coherent; `realtime show pgsql status`, which read one slot
-  past the connection pool and could kill the process, stops at the last slot; the default
-  `max_items` is 200000 with one bucket per entry; and a caller that finds all 31 pooled connections
-  busy now sleeps until one is handed back, instead of spinning a core with the pool lock held;
-  escaping and the status command borrow connections too, and unloading the module stops the
-  invalidation listener and closes the pool.
-  See [[PostgreSQL-Realtime-Cache]].
-- **The REGISTER log no longer repeats itself** (on `main` since 1.9.1): one `NOTICE` per account,
-  then only when the source IP or the `User-Agent` changes; the rest goes to `debug`. See
-  *Registration Outcome Logging* in [[Chan-Sofia]].
-
-### Fixes on main after 1.9.7
+`chan_sofia` behaves as `chan_sip` does on trunks and calls. Outbound registration works with
+registrars that challenge or that require `Expires`; the Request-URI decides the extension of an
+incoming call; a failed outbound call reaches the dialplan as `BUSY`, `CONGESTION` or
+`CHANUNAVAIL` with its Q.850 cause; voicemail lamps reach every device of an account; and H.264
+video keeps its media format configuration. Nothing to configure except the opt-in `h264fmtp`
+of `chan_sip`; one restart.
 
 - **Outbound registration (`register =>`) works with registrars that challenge or that require
   `Expires`.** Every REGISTER now carries `Expires` (the line's `~expiry`, else `defaultexpiry`);
@@ -126,6 +96,51 @@ kept it for the life of the process. Nothing to configure; one restart.
   `use_q850_reason=yes`. Before, every failure was `CHANUNAVAIL` with no cause, so a busy
   destination looked unreachable. A call forked to several devices reports the best response of
   its branches (RFC 3261 §16.7). See *When an outbound call fails* in [[Chan-Sofia]].
+- **Voicemail MWI reaches every device of an account.** A mailbox change now notifies every
+  unexpired registered contact, each over the transport it registered through, not only the last
+  device that registered; an inbound `message-summary` SUBSCRIBE is answered (it never was) and
+  lives only for the Expires it was granted (RFC 6665 §3.1.1).
+- **H.264 video keeps its `a=fmtp` configuration.** `chan_sip` negotiates and relays it with
+  `h264fmtp=yes` (RFC 6184 §8.1, §8.2.2), so a video door phone that only works in
+  packetization-mode 1 gets video; `chan_sofia` reads it where the Sofia-SIP parser keeps it and
+  relays it to both legs.
+
+## What is new in 1.9.7
+
+A memory release. The Sofia-SIP handle the stack creates for every incoming request is now
+released the moment `chan_sofia` has queued its final response; before, five kinds of request
+kept it for the life of the process. Nothing to configure; one restart.
+
+- **Every REGISTER over udp leaked its handle** — the 401 challenge and the 200 OK alike, about
+  2 KB each, 100 MB per 48 000 REGISTERs, so a registrar's memory grew with its registrations and
+  an unauthenticated flood could grow it from outside. The handle is now destroyed in one place
+  right after the response is queued, unless something owns it: the flow watch of a
+  tcp/tls/ws/wss binding, or the delayed challenge timer of a User-Agent-lock rejection, which
+  destroys it once the 401 has left.
+- **Out-of-dialog INFO, REFER and NOTIFY, and an INVITE rejected before it becomes a call, leaked
+  theirs too** — REFER, NOTIFY and INVITE with a dialog leg attached. All reap the handle behind
+  the queued response through one guarded helper that never touches a handle bound to a live
+  dialog.
+- Verified on a live registrar: the handle count stays flat under REGISTER floods of both kinds
+  and under out-of-dialog INFO, REFER and NOTIFY; two consecutive 48 000-REGISTER storms leave
+  memory at the same level; the replies on the wire are unchanged and no 500 is produced.
+- **A NOTIFY that matches no subscription is answered 481** (RFC 6665 §4.1.3), not 200; an
+  out-of-dialog INFO keeps its 200, as RFC 6086 asks nothing of the receiver.
+- **`SofiaMessageSend` and `astBridge` are in the XML documentation** — `manager show command
+  SofiaMessageSend` and `core show application astBridge` answer, and the two start-up warnings
+  about them are gone.
+- **PostgreSQL realtime cache: reference-counted entries, and a status command that no longer
+  crashes.** Readers no longer hold a global mutex while they consume a cached result; a clear
+  racing a lookup keeps the counters coherent; `realtime show pgsql status`, which read one slot
+  past the connection pool and could kill the process, stops at the last slot; the default
+  `max_items` is 200000 with one bucket per entry; and a caller that finds all 31 pooled connections
+  busy now sleeps until one is handed back, instead of spinning a core with the pool lock held;
+  escaping and the status command borrow connections too, and unloading the module stops the
+  invalidation listener and closes the pool.
+  See [[PostgreSQL-Realtime-Cache]].
+- **The REGISTER log no longer repeats itself** (on `main` since 1.9.1): one `NOTICE` per account,
+  then only when the source IP or the `User-Agent` changes; the rest goes to `debug`. See
+  *Registration Outcome Logging* in [[Chan-Sofia]].
 
 ## What is new in 1.9.1
 
