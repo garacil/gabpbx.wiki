@@ -112,6 +112,11 @@ of `chan_sip`; one restart.
   RFC 9429 §5.8.3). Without them a strict browser refused the whole offer, so it could answer no
   incoming call, and another declined the DataChannel whenever video was offered. See *BUNDLE and
   m-line handling* in [[WebRTC]].
+- **A dead binding no longer stops a call to the account's other devices.** A forked call ended as
+  soon as the branches sent so far had failed, so a binding that failed at once (a browser tab
+  closed while its registration was still valid, a DNS error) ended the call before the next, live
+  device was called. The fork now waits until every branch has been sent. See *When an outbound
+  call fails* in [[Chan-Sofia]].
 
 ## What is new in 1.9.7
 

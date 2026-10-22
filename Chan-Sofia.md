@@ -698,6 +698,9 @@ A final error response to an outbound INVITE reaches the dialplan as it does wit
   `CHANUNAVAIL` with cause 18, as `chan_sip` does when it cannot deliver the INVITE.
 - A call forked to several registered devices reports the best final response of its branches:
   a `6xx` if there is one, else one of the lowest class (RFC 3261 §16.7).
+- A forked call ends only once every branch has been sent and has failed. A binding that fails at
+  once (a dead WebSocket flow, a DNS error) no longer ends the call before the account's other
+  devices are even called.
 - On a call already answered, a failed session-refresh re-INVITE ends the call with the status's
   cause.
 
