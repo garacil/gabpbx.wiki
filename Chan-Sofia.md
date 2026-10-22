@@ -682,6 +682,28 @@ Primary implemented call flows:
   off; shown in `sip show settings`. (Not added to INVITE-rejection responses — a
   sofia-sip limitation.)
 
+### When an outbound call fails
+
+A final error response to an outbound INVITE reaches the dialplan as it does with `chan_sip`:
+
+- `486`, `600`, `603` and a `3xx` (the redirect is not followed) give `DIALSTATUS=BUSY`.
+- `400`, `410`, `480`, `482`, `500`, `502`, `503`, `504`, and a `401`/`407` that could not be
+  answered, give `CONGESTION`.
+- A `484` hangs up with cause 28 when `allowoverlap=yes`, else 1; a `487` is a normal clearing.
+- Any other error gives `CHANUNAVAIL`.
+- `${HANGUPCAUSE}` is the status mapped to its Q.850 cause (`486` → 17, `603` → 21, `503` → 34,
+  `480` → 19, `404` → 1, `488` → 58). For `BUSY` and `CONGESTION` with `use_q850_reason=yes`, the
+  cause of a received `Reason: Q.850` is kept instead.
+- A call the SIP stack could not deliver (no answer, transport error, DNS failure) gives
+  `CHANUNAVAIL` with cause 18, as `chan_sip` does when it cannot deliver the INVITE.
+- A call forked to several registered devices reports the best final response of its branches:
+  a `6xx` if there is one, else one of the lowest class (RFC 3261 §16.7).
+- On a call already answered, a failed session-refresh re-INVITE ends the call with the status's
+  cause.
+
+Before, every failure was `CHANUNAVAIL` with no cause, so the dialplan could not tell a busy
+destination from an unreachable one.
+
 ## Transport Support
 
 Supported transports on the listener side:

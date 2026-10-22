@@ -120,6 +120,12 @@ kept it for the life of the process. Nothing to configure; one restart.
   `chan_sip`; before, with `bindaddr=0.0.0.0`, the INVITE offered `c=IN IP4 0.0.0.0` and a `Contact`
   at `0.0.0.0`, and providers answered `488 Not Acceptable Here`. Peers with an IP literal are
   unchanged. See *Our address toward a peer* in [[Chan-Sofia]].
+- **A failed outbound call reaches the dialplan as with `chan_sip`.** A `486 Busy Here` (and `600`,
+  `603`) is now `DIALSTATUS=BUSY`, `503`, `480` and other server errors `CONGESTION`, and
+  `${HANGUPCAUSE}` carries the Q.850 cause of the status, or of a received `Reason: Q.850` with
+  `use_q850_reason=yes`. Before, every failure was `CHANUNAVAIL` with no cause, so a busy
+  destination looked unreachable. A call forked to several devices reports the best response of
+  its branches (RFC 3261 §16.7). See *When an outbound call fails* in [[Chan-Sofia]].
 
 ## What is new in 1.9.1
 
