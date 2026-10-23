@@ -1007,6 +1007,10 @@ peer was loaded (refreshed by dnsmgr when it is enabled): the first A/AAAA recor
 the INVITE goes, because its Request-URI carries the port (RFC 3263 §4.2) — as in `chan_sip`. A
 name that did not resolve at load is looked up again when the call is placed (`chan_sip` refuses
 that call). An unregistered `host=dynamic` peer with `defaultip=` uses that address.
+When no address is known at all (an unregistered `host=dynamic` peer without `defaultip=`, or a
+name that still does not resolve), no route is asked for: the call takes `bindaddr` (or
+`externaddr`, when configured) directly, without the `acl.c: Cannot connect` warning it used to
+log on every such call.
 
 Before, a name was not resolved for this: with `bindaddr=0.0.0.0` the INVITE offered
 `c=IN IP4 0.0.0.0` and a `Contact` at `0.0.0.0`, which providers answer with `488 Not Acceptable

@@ -136,6 +136,12 @@ of `chan_sip`; one restart.
   in that same instant still gets the call. Phones that send `603`/`600` from a reject or
   do-not-disturb key now stop every device of the account. See *When an outbound call fails* in
   [[Chan-Sofia]].
+- **No `Cannot connect` warning for a peer with no address yet.** A call to an unregistered
+  `host=dynamic` peer without `defaultip=`, or to a `host=` name that did not resolve, asked the
+  kernel for a route to an empty address and logged `WARNING acl.c: Cannot connect` every time; a
+  group dial logged one per unregistered member. The route query is now skipped and the same
+  fallback address is used, so the call is unchanged and the log stays clean. See *Our address
+  toward a peer* in [[Chan-Sofia]].
 
 ## What is new in 1.9.7
 
