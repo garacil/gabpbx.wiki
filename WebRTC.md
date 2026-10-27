@@ -58,9 +58,12 @@ files to those names automatically:
   names a file, the directory is derived from it and `agent.pem` is soft-linked
   to that file — so you can point straight at an externally managed certificate
   without renaming it. `tlscafile` is likewise soft-linked to `cafile.pem`.
-- The WSS-named files are then soft-linked from the TLS ones (`wss.pem` from
-  `agent.pem`, `ca-bundle.crt` from `cafile.pem`). All links are created only
-  when missing and never overwrite existing files.
+- The WSS certificate is then soft-linked from the TLS one (`wss.pem` from
+  `agent.pem`). `ca-bundle.crt` is not created: WSS takes its chain from
+  `wss.pem`, so the real certificate file must hold the full chain starting at
+  the server certificate, and a `ca-bundle.crt` an earlier version linked to the
+  CA file is removed at startup. All links are created only when missing and
+  never overwrite existing files.
 
 **Certificate immunity:** if a configured TLS or WSS listener has no usable
 certificate, `chan_sofia` logs an error and disables only that listener — UDP,
@@ -376,7 +379,7 @@ WebRTC is **opt-in per peer** with `webrtc=yes`, which is inherited from
 ```ini
 [general]
 ; cert DIR, or the real cert+key FILE (agent.pem is soft-linked to it).
-; WSS names (wss.pem / ca-bundle.crt) are auto-linked from the TLS ones.
+; wss.pem is auto-linked from agent.pem; WSS takes its chain from it (full chain, leaf first).
 tlscertfile=/etc/gabpbx/keys/gabpbx.pem
 tlscafile=/etc/gabpbx/keys/ca.crt
 

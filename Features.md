@@ -331,7 +331,7 @@ Opt-in per peer with `datachannel=yes` (needs `webrtc=yes` and a usrsctp build).
 
 ### SIP over secure WebSocket (WSS / RFC 7118)
 Browsers register and call over SIP-over-WSS (and plain WS). GABPBX listens on
-dedicated WS/WSS URLs, auto-aliases the WSS cert/ca-bundle files, and routes
+dedicated WS/WSS URLs, auto-aliases the WSS certificate with its full chain, and routes
 in-dialog ACK/BYE back over the exact accepted WebSocket connection (a browser's
 Contact host is a placeholder), so calls set up, tear down and survive NAT.
 `channels/chan_sofia.c:11568-11660`; transport append and placeholder-Contact

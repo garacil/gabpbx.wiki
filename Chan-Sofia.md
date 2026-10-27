@@ -808,8 +808,13 @@ wssbindport=7443
   when it names a file, `chan_sofia` derives the directory and soft-links the
   name Sofia-SIP expects (`agent.pem`) to that file (and `cafile.pem` to
   `tlscafile`), so an externally managed certificate can be used without
-  renaming it. WSS names (`wss.pem`, `ca-bundle.crt`) are auto-linked from the
-  TLS ones. Links are created only when missing and never overwrite.
+  renaming it. The WSS certificate is auto-linked from the TLS one (`wss.pem` to
+  `agent.pem`). `ca-bundle.crt` is not created: without it WSS takes its chain
+  from `wss.pem`, so the real certificate file must hold the full chain starting
+  at the server certificate (the key may come first). A `ca-bundle.crt` that an
+  earlier version linked to the chain-only CA file is removed at startup (WSS
+  served its chain without the intermediate certificate). Links are created only
+  when missing and never overwrite.
 - `tlsenable` / `wsenable` / `wssenable` (default `yes`) explicitly enable or
   disable each listener even when its bind port is set.
 - **Certificate immunity:** a TLS/WSS listener with no usable certificate is
@@ -1006,11 +1011,11 @@ For a peer whose `host=` is a DNS name, the peer address is the one the name res
 peer was loaded (refreshed by dnsmgr when it is enabled): the first A/AAAA record, which is where
 the INVITE goes, because its Request-URI carries the port (RFC 3263 §4.2) — as in `chan_sip`. A
 name that did not resolve at load is looked up again when the call is placed (`chan_sip` refuses
-that call). An unregistered `host=dynamic` peer with `defaultip=` uses that address.
-When no address is known at all (an unregistered `host=dynamic` peer without `defaultip=`, or a
-name that still does not resolve), no route is asked for: the call takes `bindaddr` (or
-`externaddr`, when configured) directly, without the `acl.c: Cannot connect` warning it used to
-log on every such call.
+that call). An unregistered `host=dynamic` peer with `defaultip=` uses that address; one without
+`defaultip=` and without push wake-up is refused before any signalling with cause 20
+(`UNREGISTERED`), as in `chan_sip`. When no address is known at all (a name that still does not
+resolve), no route is asked for: the call takes `bindaddr` (or `externaddr`, when configured)
+directly, without the `acl.c: Cannot connect` warning it used to log on every such call.
 
 Before, a name was not resolved for this: with `bindaddr=0.0.0.0` the INVITE offered
 `c=IN IP4 0.0.0.0` and a `Contact` at `0.0.0.0`, which providers answer with `488 Not Acceptable
@@ -2333,6 +2338,14 @@ leg's SSRC/sequence re-encrypted under the *destination* leg's SRTP context, whi
 receiver rejects on SRTP auth/replay (a bridge between two SRTP legs would be deaf both
 ways). The generic bridge instead reads a decrypted frame and regenerates a fresh RTP
 packet under the far leg's own SSRC/sequence.
+
+**A WebRTC leg keeps its SSRC when the bridged source changes.** When the RTP arriving on
+the other leg switches SSRC mid-call (a far end that answers, plays an announcement and then
+bridges an agent without any SIP), the core signals a source change. A plain SIP leg gets a
+new SSRC, as in `chan_sip`. A WebRTC leg keeps its SSRC and only marks the first packet of the
+new audio: its SDP announces that SSRC (`a=ssrc`/`a=msid`) and no new SDP is sent, so a
+browser keeps playing the announced stream and would play silence for a new one (Asterisk's
+`chan_pjsip` keeps it on bundle legs too).
 
 ## SIP Instant Messaging (SIMPLE)
 

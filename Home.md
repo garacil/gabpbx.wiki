@@ -142,6 +142,25 @@ of `chan_sip`; one restart.
   group dial logged one per unregistered member. The route query is now skipped and the same
   fallback address is used, so the call is unchanged and the log stays clean. See *Our address
   toward a peer* in [[Chan-Sofia]].
+- **A call to an unregistered dynamic peer with no address is refused as `UNREGISTERED`.** A
+  `host=dynamic` peer never registered (or unregistered), with no push wake-up and no
+  `defaultip=`, was called at the literal host `dynamic`: the first call waited for the DNS failure
+  and the next ones failed with a made-up response. It is now refused before any signalling with
+  cause 20, as `chan_sip` does, and a peer whose bindings all expired gets the same cause. See *Our
+  address toward a peer* in [[Chan-Sofia]].
+- **A WebRTC caller no longer goes silent when the far end switches its audio source.** When the
+  other side answers, plays an announcement and then bridges an agent without any SIP, its RTP
+  changes SSRC; the WebRTC leg was given a new SSRC too, one its SDP never announced, and the
+  browser played silence after the announcement. WebRTC legs now keep their SSRC (with a marker),
+  as Asterisk `chan_pjsip` does on bundle legs. See *RTP timeouts and media bridging* in
+  [[Chan-Sofia]].
+- **WSS serves its full certificate chain.** When the cert directory had no `ca-bundle.crt`,
+  `chan_sofia` linked it to the chain-only CA file; WSS reads that file as its chain and sent the
+  server certificate without its intermediate, which some clients reject (TLS was not affected).
+  `ca-bundle.crt` is no longer created, so WSS takes the full chain from `wss.pem` (the real
+  certificate), and a link to the CA file left by an earlier version is removed at startup. A
+  `ca-bundle.crt` of your own is not touched. See *TCP And TLS Listener Configuration* in
+  [[Chan-Sofia]].
 
 ## What is new in 1.9.7
 

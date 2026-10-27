@@ -59,8 +59,8 @@ feature list is **[[Features]]**; the WebRTC trust model is detailed in
   1.2 floor restores that interoperability without admitting the deprecated
   TLS 1.0/1.1, and a deployment that requires 1.3-only can still raise the floor
   explicitly (`channels/chan_sofia.c:11647-11681`).
-- **WSS** builds its own SSL context and auto-aliases the WSS cert/ca-bundle
-  files from the standard TLS material (`channels/chan_sofia.c:11611-11632`).
+- **WSS** builds its own SSL context and auto-aliases the WSS certificate (with
+  its full chain) from the standard TLS material (`channels/chan_sofia.c:11611-11632`).
 
 ## Media security
 
