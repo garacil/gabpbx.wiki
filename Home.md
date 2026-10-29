@@ -44,68 +44,16 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
-## What is new in 1.9.8
+## What is new in 1.9.9
 
-`chan_sofia` behaves as `chan_sip` does on trunks and calls. Outbound registration works with
-registrars that challenge or that require `Expires`; the Request-URI decides the extension of an
-incoming call; a failed outbound call reaches the dialplan as `BUSY`, `CONGESTION` or
-`CHANUNAVAIL` with its Q.850 cause; voicemail lamps reach every device of an account; and H.264
-video keeps its media format configuration. Nothing to configure except the opt-in `h264fmtp`
-of `chan_sip`; one restart.
-
-- **Outbound registration (`register =>`) works with registrars that challenge or that require
-  `Expires`.** Every REGISTER now carries `Expires` (the line's `~expiry`, else `defaultexpiry`);
-  some registrars answered `403 Forbidden` with `Warning: 390 Missing Expires` without it. A digest
-  challenge is answered on the request that was challenged — before, the answer was queued behind
-  it and never sent, so a challenged trunk stayed unregistered. A failed registration is retried
-  every `registertimeout` (`403`/`404` give it up until the next reload, as in `chan_sip`), and
-  `sip reload` registers the lines it adds or changes. The line takes the full `chan_sip` syntax,
-  `[peer?][transport://]user[@domain][:secret[:authuser]]@host[:port][/extension][~expiry]`, so a
-  provider whose SIP domain differs from the proxy of each line is registered as `user@domain`
-  while the REGISTER goes to the proxy; the Request-URI no longer carries the user (RFC 3261
-  §10.2). See *Outbound registration* in [[Chan-Sofia]].
-- **The extension of an incoming call comes from the Request-URI, as in `chan_sip`**, not from the
-  `To`. A call forwarded by another PBX (Request-URI = the new target, `To` = the number first called)
-  now reaches the target, and the `404` for an unknown extension is decided on the Request-URI
-  (RFC 3261 §8.2.2.1). A `register =>` line without `/extension` registers the Contact user `s`, as
-  in `chan_sip`, so its incoming calls land on `s`. See *The extension of an incoming call* in
-  [[Chan-Sofia]].
-- **A missing extension called by a matched peer no longer bans its address.** Only a guest INVITE
-  (no peer matched) to an extension the default context lacks counts toward the blacklist; before,
-  five calls from a trunk to a missing extension banned the trunk's address for `blacklist_ban`
-  minutes, and spoofing that address over UDP could get it banned on purpose. See *Blacklist* in
-  [[Chan-Sofia]].
-- **The blacklist documentation says what a locked address receives.** Its new requests are dropped
-  before authentication, routing and the dialplan, but the SIP stack still answers each one (an
-  `INVITE` gets `480`, other pending requests `500`, `OPTIONS` `200`); the previous text promised a
-  silent drop. See *Blacklist* in [[Chan-Sofia]].
-- **`${SIPDOMAIN}` is set on incoming calls, as in `chan_sip`**: the host of the Request-URI, without
-  its port. A dialplan rule that tests it (for example, calls addressed to a private `10.x` address)
-  now matches. See *The extension of an incoming call* in [[Chan-Sofia]].
-- **A presence/BLF `SUBSCRIBE` watches the extension of its Request-URI, as in `chan_sip`**, not the
-  `To` user; the `To` still names the `entity` of the NOTIFY body. See *Presence and BLF* in
-  [[Chan-Sofia]].
-- **An outbound call to a peer with `host=<name>` offers the real address, not `0.0.0.0`.** Our
-  address for the SDP and the `Contact` is worked out toward the address the name resolved to, as in
-  `chan_sip`; before, with `bindaddr=0.0.0.0`, the INVITE offered `c=IN IP4 0.0.0.0` and a `Contact`
-  at `0.0.0.0`, and providers answered `488 Not Acceptable Here`. Peers with an IP literal are
-  unchanged. See *Our address toward a peer* in [[Chan-Sofia]].
-- **A failed outbound call reaches the dialplan as with `chan_sip`.** A `486 Busy Here` (and `600`,
-  `603`) is now `DIALSTATUS=BUSY`, `503`, `480` and other server errors `CONGESTION`, and
-  `${HANGUPCAUSE}` carries the Q.850 cause of the status, or of a received `Reason: Q.850` with
-  `use_q850_reason=yes`. Before, every failure was `CHANUNAVAIL` with no cause, so a busy
-  destination looked unreachable. A call forked to several devices reports the best response of
-  its branches (RFC 3261 §16.7). See *When an outbound call fails* in [[Chan-Sofia]].
-- **Voicemail MWI reaches every device of an account.** A mailbox change now notifies every
-  unexpired registered contact, each over the transport it registered through, not only the last
-  device that registered; an inbound `message-summary` SUBSCRIBE is answered (it never was) and
-  lives only for the Expires it was granted (RFC 6665 §3.1.1).
-- **H.264 video keeps its `a=fmtp` configuration.** `chan_sip` negotiates and relays it with
-  `h264fmtp=yes` (RFC 6184 §8.1, §8.2.2), so a video door phone that only works in
-  packetization-mode 1 gets video; `chan_sofia` reads it where the Sofia-SIP parser keeps it and
-  relays it to both legs.
-
-### Fixes on main after 1.9.8
+`chan_sofia` keeps closing the gaps with `chan_sip` found on real calls. A caller the dialplan has
+already answered (a menu option, a ring group, a queue, a transfer) hears ringback while the callee
+rings, `Busy()` and `Congestion()` after `Answer()` play their tones, and the transferee of a
+semi-attended transfer hears ringback too; a peer that is not `host=dynamic` can no longer
+register; a call forked to several devices keeps ringing the live one, stops them all on a 6xx and
+waits for a device woken by push; browsers get a complete BUNDLE offer, an unchanged SSRC when the
+far end switches its source, and the full certificate chain over WSS. Set `country=` in
+`indications.conf` for local tones; one restart. Full notes in `CHANGES`.
 
 - **A call to a browser offers a complete BUNDLE.** The first INVITE to a WebRTC endpoint now carries
   the audio's ICE/DTLS lines in the bundled video and DataChannel sections too (RFC 8843 §7.1.3, JSEP
@@ -176,6 +124,67 @@ of `chan_sip`; one restart.
   refused as in `chan_sip` (same log line; with `alwaysauthreject` the answers of an unknown peer),
   without banning the address. A device that must register needs `host=dynamic`. See *Registration*
   in [[Chan-Sofia]].
+
+## What is new in 1.9.8
+
+`chan_sofia` behaves as `chan_sip` does on trunks and calls. Outbound registration works with
+registrars that challenge or that require `Expires`; the Request-URI decides the extension of an
+incoming call; a failed outbound call reaches the dialplan as `BUSY`, `CONGESTION` or
+`CHANUNAVAIL` with its Q.850 cause; voicemail lamps reach every device of an account; and H.264
+video keeps its media format configuration. Nothing to configure except the opt-in `h264fmtp`
+of `chan_sip`; one restart.
+
+- **Outbound registration (`register =>`) works with registrars that challenge or that require
+  `Expires`.** Every REGISTER now carries `Expires` (the line's `~expiry`, else `defaultexpiry`);
+  some registrars answered `403 Forbidden` with `Warning: 390 Missing Expires` without it. A digest
+  challenge is answered on the request that was challenged — before, the answer was queued behind
+  it and never sent, so a challenged trunk stayed unregistered. A failed registration is retried
+  every `registertimeout` (`403`/`404` give it up until the next reload, as in `chan_sip`), and
+  `sip reload` registers the lines it adds or changes. The line takes the full `chan_sip` syntax,
+  `[peer?][transport://]user[@domain][:secret[:authuser]]@host[:port][/extension][~expiry]`, so a
+  provider whose SIP domain differs from the proxy of each line is registered as `user@domain`
+  while the REGISTER goes to the proxy; the Request-URI no longer carries the user (RFC 3261
+  §10.2). See *Outbound registration* in [[Chan-Sofia]].
+- **The extension of an incoming call comes from the Request-URI, as in `chan_sip`**, not from the
+  `To`. A call forwarded by another PBX (Request-URI = the new target, `To` = the number first called)
+  now reaches the target, and the `404` for an unknown extension is decided on the Request-URI
+  (RFC 3261 §8.2.2.1). A `register =>` line without `/extension` registers the Contact user `s`, as
+  in `chan_sip`, so its incoming calls land on `s`. See *The extension of an incoming call* in
+  [[Chan-Sofia]].
+- **A missing extension called by a matched peer no longer bans its address.** Only a guest INVITE
+  (no peer matched) to an extension the default context lacks counts toward the blacklist; before,
+  five calls from a trunk to a missing extension banned the trunk's address for `blacklist_ban`
+  minutes, and spoofing that address over UDP could get it banned on purpose. See *Blacklist* in
+  [[Chan-Sofia]].
+- **The blacklist documentation says what a locked address receives.** Its new requests are dropped
+  before authentication, routing and the dialplan, but the SIP stack still answers each one (an
+  `INVITE` gets `480`, other pending requests `500`, `OPTIONS` `200`); the previous text promised a
+  silent drop. See *Blacklist* in [[Chan-Sofia]].
+- **`${SIPDOMAIN}` is set on incoming calls, as in `chan_sip`**: the host of the Request-URI, without
+  its port. A dialplan rule that tests it (for example, calls addressed to a private `10.x` address)
+  now matches. See *The extension of an incoming call* in [[Chan-Sofia]].
+- **A presence/BLF `SUBSCRIBE` watches the extension of its Request-URI, as in `chan_sip`**, not the
+  `To` user; the `To` still names the `entity` of the NOTIFY body. See *Presence and BLF* in
+  [[Chan-Sofia]].
+- **An outbound call to a peer with `host=<name>` offers the real address, not `0.0.0.0`.** Our
+  address for the SDP and the `Contact` is worked out toward the address the name resolved to, as in
+  `chan_sip`; before, with `bindaddr=0.0.0.0`, the INVITE offered `c=IN IP4 0.0.0.0` and a `Contact`
+  at `0.0.0.0`, and providers answered `488 Not Acceptable Here`. Peers with an IP literal are
+  unchanged. See *Our address toward a peer* in [[Chan-Sofia]].
+- **A failed outbound call reaches the dialplan as with `chan_sip`.** A `486 Busy Here` (and `600`,
+  `603`) is now `DIALSTATUS=BUSY`, `503`, `480` and other server errors `CONGESTION`, and
+  `${HANGUPCAUSE}` carries the Q.850 cause of the status, or of a received `Reason: Q.850` with
+  `use_q850_reason=yes`. Before, every failure was `CHANUNAVAIL` with no cause, so a busy
+  destination looked unreachable. A call forked to several devices reports the best response of
+  its branches (RFC 3261 §16.7). See *When an outbound call fails* in [[Chan-Sofia]].
+- **Voicemail MWI reaches every device of an account.** A mailbox change now notifies every
+  unexpired registered contact, each over the transport it registered through, not only the last
+  device that registered; an inbound `message-summary` SUBSCRIBE is answered (it never was) and
+  lives only for the Expires it was granted (RFC 6665 §3.1.1).
+- **H.264 video keeps its `a=fmtp` configuration.** `chan_sip` negotiates and relays it with
+  `h264fmtp=yes` (RFC 6184 §8.1, §8.2.2), so a video door phone that only works in
+  packetization-mode 1 gets video; `chan_sofia` reads it where the Sofia-SIP parser keeps it and
+  relays it to both legs.
 
 ## What is new in 1.9.7
 
