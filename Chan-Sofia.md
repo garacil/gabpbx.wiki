@@ -2044,6 +2044,36 @@ pushed unsolicited (no double notification). The unsolicited NOTIFY is sent with
 `nua_method` rather than `nua_notify`, because this Sofia-SIP build rejects an
 out-of-dialog `nua_notify` locally; the same mechanism backs `sip notify`.
 
+### What every MWI NOTIFY carries
+
+Each `message-summary` NOTIFY, unsolicited or inside a subscription, is built the way
+`chan_sip` builds it, for the device it goes to:
+
+- **Contact.** Our address and port as that device sees them, with `;transport=`
+  when the transport is not udp: `<sip:*@203.0.113.10:5060>` over udp,
+  `<sip:*@203.0.113.10:5061;transport=tls>` over tls. RFC 3265 section 7.1 makes the
+  Contact mandatory in a NOTIFY, and some devices reject one without it with
+  `400 Missing Contact header`.
+- **Message-Account.** `sip:<vmexten>@<host>`, where the host is the peer's
+  `fromdomain` or else our address. The port follows when it is not the standard one
+  of the transport (5061 for tls, 5060 for the rest), and `;transport=` when the
+  transport is not udp. A port in `fromdomain=host:port` replaces ours. `vmexten`
+  defaults to `gabpbx`, as in `chan_sip`. RFC 3842 section 5.2 requires a SIP URI here.
+- **Our address** is the route towards the device, `externaddr` when the device is
+  outside `localnet`, and the listener port of the transport it registered or
+  subscribed on (`bindport`, `tlsbindport`, `wsbindport`, `wssbindport`). Each device
+  of a multi-device account gets its own.
+
+Example, a device registered over tls on port 5061 of 203.0.113.10:
+
+```
+Contact: <sip:*@203.0.113.10:5061;transport=tls>
+
+Messages-Waiting: yes
+Message-Account: sip:gabpbx@203.0.113.10;transport=tls
+Voice-Message: 1/0 (0/0)
+```
+
 ### Outbound MWI watcher (`mwi_subscribe`)
 
 The options above are the *server* side — phones subscribe to this PBX. chan_sofia
