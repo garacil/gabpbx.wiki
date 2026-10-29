@@ -1853,6 +1853,13 @@ Blind-transfer dialog teardown (chan_sip parity):
 - The failure path (no bridged channel found at REFER time) still queues an
   immediate hangup; only the success path defers.
 
+Attended transfer to a call that is still ringing (semi-attended, chan_sip parity):
+
+- When the transferer completes an attended transfer (REFER with `Replaces`) before the
+  target answers, the transferee is joined to the ringing consult call and hears the ring
+  tone of its tone zone in-band until the target answers or the consult gives up, as
+  with `chan_sip`. A fully attended transfer (target already answered) plays no tone.
+
 ### Originating transfers (outbound REFER)
 
 `chan_sofia` can also **originate** a SIP `REFER` to push a connected call away —

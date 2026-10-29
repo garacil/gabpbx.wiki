@@ -168,6 +168,9 @@ of `chan_sip`; one restart.
   the tone zone's ring tone, and `Busy()`/`Congestion()` after `Answer()` play their tones too.
   Set `country=` in `indications.conf` for the local tones. See *Ringback and call-progress tones*
   in [[Chan-Sofia]].
+- **The transferee of a semi-attended transfer hears ringback.** When an attended transfer
+  completed while the target was still ringing, the transferred caller heard silence until the
+  target answered. It now hears the ring tone, as with `chan_sip`. See *Transfers* in [[Chan-Sofia]].
 
 ## What is new in 1.9.7
 
