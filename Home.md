@@ -161,6 +161,13 @@ of `chan_sip`; one restart.
   certificate), and a link to the CA file left by an earlier version is removed at startup. A
   `ca-bundle.crt` of your own is not touched. See *TCP And TLS Listener Configuration* in
   [[Chan-Sofia]].
+- **A caller answered before the Dial hears ringback.** When the dialplan answered the call first
+  (a menu option that dials an extension, a ring group, a queue, a transfer), the caller heard
+  silence while the callee rang: `chan_sofia` tried to send a `180` into the established dialog
+  instead of letting the core play the ring tone. It now does what `chan_sip` does: the core plays
+  the tone zone's ring tone, and `Busy()`/`Congestion()` after `Answer()` play their tones too.
+  Set `country=` in `indications.conf` for the local tones. See *Ringback and call-progress tones*
+  in [[Chan-Sofia]].
 
 ## What is new in 1.9.7
 

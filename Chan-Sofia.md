@@ -1748,6 +1748,19 @@ The `SIPDtmfMode()` dialplan application re-syncs the DTMF mode on a live
 channel, and `AST_OPTION_DIGIT_DETECT` (used by applications that toggle digit
 detection at runtime) is honoured.
 
+### Ringback and call-progress tones
+
+While the callee is alerted, an inbound call that is still ringing for its own INVITE gets a
+`180 Ringing` and the caller's phone plays its own ringback; `progressinband` decides when the
+tone is also sent in-band, as in `chan_sip`. A caller that the dialplan has already answered (a
+menu option that dials an extension, a ring group, a queue, a transfer) can no longer receive a
+provisional response (RFC 3261 §17.2.1), so `chan_sofia` sends no SIP message and the core plays
+the ring tone of the channel's tone zone in-band, exactly as with `chan_sip`. `Busy()` and
+`Congestion()` after `Answer()` play the busy and congestion tones the same way instead of
+sending a 486 or 503 into the established dialog, and a stop-tones indication stops them.
+The tones come from `indications.conf`: set `country=` in its `[general]` section to the local
+zone (the stock file says `us`), or `CHANNEL(tonezone)` for a single call.
+
 ## SRTP And Encryption
 
 SRTP support uses the GABPBX SRTP layer and helper code under
