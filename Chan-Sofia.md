@@ -1037,6 +1037,12 @@ defaultexpiry=120
 
 Behavior:
 
+- Only a `host=dynamic` peer registers, as in `chan_sip`. A peer with a fixed `host=` takes its
+  address from it, so its REGISTER is refused after the ACL check and before authentication, with
+  `Peer '<name>' is trying to register, but not configured as host=dynamic` in the log: with
+  `alwaysauthreject=yes` it gets the same answers as an unknown peer, otherwise `403 Forbidden`.
+  Unlike `chan_sip`, this refusal never counts toward the blacklist, so an address shared with a
+  trunk or other devices is not banned.
 - `REGISTER` can create or update peer contact entries.
 - Multiple contacts can be stored for the same peer.
 - `max_contacts` limits how many active contacts a peer may use (range

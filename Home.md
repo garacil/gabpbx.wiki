@@ -171,6 +171,11 @@ of `chan_sip`; one restart.
 - **The transferee of a semi-attended transfer hears ringback.** When an attended transfer
   completed while the target was still ringing, the transferred caller heard silence until the
   target answered. It now hears the ring tone, as with `chan_sip`. See *Transfers* in [[Chan-Sofia]].
+- **A peer that is not `host=dynamic` can no longer register.** `chan_sofia` accepted a REGISTER
+  for a fixed-host peer, and its calls then followed the registration instead of `host=`. It is now
+  refused as in `chan_sip` (same log line; with `alwaysauthreject` the answers of an unknown peer),
+  without banning the address. A device that must register needs `host=dynamic`. See *Registration*
+  in [[Chan-Sofia]].
 
 ## What is new in 1.9.7
 
