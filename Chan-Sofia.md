@@ -634,19 +634,36 @@ Existing dialplan and monitoring should keep working when it depends on the
 public SIP names, but behavior should be verified in staging before production.
 ```
 
-### Channel names and directed pickup
+### Channel names and call pickup
 
-`chan_sofia` names a call's channel after the device alone, `SIP/<peer>`, with no
-per-call suffix; `chan_sip` names it `SIP/<peer>-<8 hex digits>`
-(`channels/chan_sip.c:7859`). Dialplan that matches channel names has to allow for
-both forms.
+`chan_sofia` names a call's channel as `chan_sip` does, `SIP/<device>-<8 hex digits>`
+with a per-call serial (`channels/chan_sip.c:7859`):
 
-`PickupChan(SIP/<peer>)` does: it first takes the ringing channel named exactly
-`SIP/<peer>` (a `chan_sofia` device, or a full `chan_sip` channel name such as
-`SIP/bob-0000001a`), then a ringing `SIP/<peer>-<suffix>` (a `chan_sip` device).
-The name is never used as a bare prefix, so `PickupChan(SIP/bob-2)` does not take
-`SIP/bob-20`. Several devices can be listed with `&`, and the `p` option still
-matches any channel whose name starts with the given text.
+- an inbound call is named after the peer it was matched to (by name, address or
+  digest), or after the From domain when no peer matched;
+- an outbound call is named after the dialled host (`SIP/bob`, `SIP/600@trunk` and
+  `SIP/trunk/600` give `SIP/bob-...`, `SIP/trunk-...`, `SIP/trunk-...`).
+
+Two calls of one device never share a name, and what takes the device from the
+channel name by cutting at its last `-` gets the right device, also for a peer whose
+name has a `-`: `PickupChan`, `SoftHangup`, the attended-transfer callback, the
+parking return and the device-state updates of the core. `SIPCHANINFO(peername)` is
+not affected.
+
+Call pickup works as with `chan_sip`:
+
+- **Group pickup.** An INVITE to the `features.conf` `pickupexten` does not run the
+  dialplan: it takes a ringing channel whose `callgroup` shares a group with the
+  caller's `pickupgroup` (set per peer in `sofia.conf` or realtime). A failed pickup
+  is answered `403`; with `allowoverlap=yes` a beginning of the `pickupexten` gets
+  `484`.
+- **Directed pickup** from the dialplan: `PickupChan(SIP/<peer>)` takes the ringing
+  channel named exactly so (a full channel name such as `SIP/bob-0000001a`), then a
+  ringing `SIP/<peer>-<suffix>`. The name is never used as a bare prefix, so
+  `PickupChan(SIP/bob-2)` does not take `SIP/bob-20`. Several devices can be listed
+  with `&`, and the `p` option matches any channel whose name starts with the given
+  text. `Pickup(<exten>@<context>)` takes a ringing call to that extension in that
+  context.
 
 ## SIP Protocol Coverage
 
