@@ -1837,6 +1837,10 @@ Concepts:
 - `sendrpid=rpid` emits Remote-Party-ID.
 - `trustrpid=yes` trusts inbound PAI/RPID from trusted peers.
 - `usereqphone=yes` can append `;user=phone` for numeric SIP users.
+- `callingpres` sets the presentation of calls coming **from** the peer when no trusted
+  PAI/RPID set one, as in `chan_sip`. On a call **to** a peer, the `From`, PAI/RPID and push
+  follow the caller's own presentation (the connected line): a hidden caller goes out as
+  `anonymous`, and the called peer's `callingpres` never hides a visible caller.
 
 Use `trustrpid=yes` only for trusted upstream systems or SBCs.
 
