@@ -634,6 +634,20 @@ Existing dialplan and monitoring should keep working when it depends on the
 public SIP names, but behavior should be verified in staging before production.
 ```
 
+### Channel names and directed pickup
+
+`chan_sofia` names a call's channel after the device alone, `SIP/<peer>`, with no
+per-call suffix; `chan_sip` names it `SIP/<peer>-<8 hex digits>`
+(`channels/chan_sip.c:7859`). Dialplan that matches channel names has to allow for
+both forms.
+
+`PickupChan(SIP/<peer>)` does: it first takes the ringing channel named exactly
+`SIP/<peer>` (a `chan_sofia` device, or a full `chan_sip` channel name such as
+`SIP/bob-0000001a`), then a ringing `SIP/<peer>-<suffix>` (a `chan_sip` device).
+The name is never used as a bare prefix, so `PickupChan(SIP/bob-2)` does not take
+`SIP/bob-20`. Several devices can be listed with `&`, and the `p` option still
+matches any channel whose name starts with the given text.
+
 ## SIP Protocol Coverage
 
 Current source implements or routes the important SIP methods through
