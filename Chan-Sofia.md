@@ -2266,7 +2266,10 @@ through the companion sender scripts (APNs VoIP over HTTP/2 with production→sa
 fallback; FCM v1 data message). The sender runs on a dedicated taskprocessor with an
 argv-only fork/exec — never a shell — a captured one-line result, an 8-second deadline
 and SIGKILL; tokens are always redacted in logs. The push payload's `uuid` is a
-pre-generated Call-ID.
+pre-generated Call-ID. Its `caller` and `callerName` are the calling party exactly as the
+INVITE's `From` carries it (the connected line of the outbound leg, not the dialled
+extension), and `anonymous` / `Anonymous` when the caller's presentation is restricted, so
+the incoming-call screen built from the push matches the one built from the INVITE.
 
 **Resume.** Any successful REGISTER of the account delivers its parked calls: the INVITE
 goes out through the same builder normal calls use, carrying the announced Call-ID, so
