@@ -44,6 +44,40 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
+## What is new in 1.9.10
+
+`chan_sofia` keeps closing the gaps with `chan_sip` found on real calls. Directed pickup and group
+pickup work on `chan_sofia` devices, whose channels are now named as `chan_sip` names them; a phone
+woken by a push shows the caller's number instead of its own extension; a caller who hides their
+number stays hidden everywhere, and a visible caller is never hidden by the called peer's
+`callingpres=`; voicemail NOTIFYs carry a `Contact` and a valid `Message-Account`; realtime queue
+members show up on the AMI. One restart. Full notes in `CHANGES`.
+
+- **Directed pickup finds `chan_sofia` devices.** `PickupChan(SIP/<device>)` looked for a
+  `SIP/<device>-` prefix and never found a channel named after the device alone. It now takes the
+  exact name first, then `<name>-<suffix>`, and never uses a name as a bare prefix (`SIP/bob-2` does
+  not take `SIP/bob-20`). See *Channel names and call pickup* in [[Chan-Sofia]].
+- **The `features.conf` `pickupexten` picks up a call of your pickup group**, as with `chan_sip`,
+  instead of getting a `404` from the dialplan.
+- **Channels are named `SIP/<device>-<8 hex>`**, the matched or dialled peer plus a per-call serial,
+  so two calls of one device no longer share a name and everything that finds the device from a
+  channel name gets the right one. **Behaviour change:** match `SIP/<peer>-` rather than the exact
+  `SIP/<peer>`, as with `chan_sip`.
+- **The push shows the caller.** A phone woken by a push showed its own extension as the caller,
+  because the payload was read from the outgoing leg's caller id, where `Dial` stores the dialled
+  extension. `caller` and `callerName` now carry the calling party's number, the user of the
+  INVITE's `From`. See *Mobile Push Wake-up* in [[Chan-Sofia]].
+- **Hidden numbers stay hidden, visible ones stay visible.** The restriction now follows the
+  caller's own presentation (the connected line), as in `chan_sip`: a hidden caller is `anonymous`
+  in the `From`, PAI/RPID, `Contact` and push, and `callingpres=` applies to calls *from* the peer
+  only. **Behaviour change:** a peer's `callingpres=prohib` no longer hides calls to it. See
+  *Identity Headers* in [[Chan-Sofia]].
+- **Every voicemail NOTIFY carries a `Contact` and a valid `Message-Account`**, built as `chan_sip`
+  builds them, so devices that required the `Contact` (RFC 3265 §7.1) accept it. See *What every MWI
+  NOTIFY carries* in [[Chan-Sofia]].
+- **Realtime queue members announce themselves on the AMI** (`QueueMemberAdded`,
+  `QueueMemberRemoved`, `QueueMemberPaused`), and `QueueStatus` lists every realtime queue.
+
 ## What is new in 1.9.9
 
 `chan_sofia` keeps closing the gaps with `chan_sip` found on real calls. A caller the dialplan has
