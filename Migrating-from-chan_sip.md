@@ -28,15 +28,20 @@ changes cleanly.
 
 | Surface | chan_sip | chan_sofia |
 | :-- | :-- | :-- |
-| Channel type | `SIP/<peer>` | `SIP/<peer>` (tech type `SIP`, `channels/sofia/include/chan_sofia_internal.h:50`) |
+| Channel type | `SIP/<peer>-<8 hex>` | `SIP/<peer>-<8 hex>` since 1.9.10 (tech type `SIP`, `channels/sofia/include/chan_sofia_internal.h:50`) |
 | Realtime family | `sippeers` (+ `sipregs`) | `sippeers` (+ `sipregs`), `channels/chan_sofia.c:2921` |
 | CLI | `sip show peers`, `sip show peer`, `sip show registry`, `sip reload`, `sip set debug`, … | same verbs, `channels/sofia/sofia_cli.c` |
 | AMI actions | `SIPpeers`, `SIPshowpeer`, `SIPqualifypeer`, `SIPshowregistry`, `SIPnotify` | same actions, `channels/sofia/sofia_ami.c` |
 | Dialplan functions | `${SIPPEER()}`, `${SIP_HEADER()}`, `${SIPCHANINFO()}`, `${CHECKSIPDOMAIN()}` | same names, `channels/chan_sofia.c:5789-6128` |
 | Per-peer options | `host`/`context`/`secret`/`nat`/`allow`/`disallow`/`directmedia`/`qualify`/… | same vocabulary, `channels/chan_sofia.c:2556-2910` |
 
-Because the channel tech is `SIP` (not `Sofia`), every `${CHANNEL(...)}`
-consumer, CDR record and AMI event sees `SIP/<peer>` exactly as before.
+Because the channel tech is `SIP` (not `Sofia`) and channels are named as `chan_sip` names
+them (the matched or dialled peer plus a per-call serial, since 1.9.10), every
+`${CHANNEL(...)}` consumer, CDR record and AMI event sees `SIP/<peer>-<8 hex>` exactly as before.
+Call pickup behaves the same too: `PickupChan(SIP/<peer>)` finds the device's ringing call, and
+the `features.conf` `pickupexten` picks up a call of the caller's pickup group (1.9.10).
+`callingpres=` applies to calls *from* the peer, as in `chan_sip`; a call *to* a peer keeps the
+caller's own presentation (1.9.10).
 
 ## Option notes
 

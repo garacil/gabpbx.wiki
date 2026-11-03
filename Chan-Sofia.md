@@ -2279,7 +2279,10 @@ INVITE.
 
 **Resume.** Any successful REGISTER of the account delivers its parked calls: the INVITE
 goes out through the same builder normal calls use, carrying the announced Call-ID, so
-the phone can match the push to the incoming call and reuse its CallKit entry. If no
+the phone can match the push to the incoming call and reuse its CallKit entry. The
+resumed INVITE offers our address toward the woken device, resolved for that device's own
+contact (before 1.9.12 a call to an extension whose devices were all asleep offered `0.0.0.0`
+and had no audio). If no
 device registers within `push_wait`, the caller gets `NOANSWER` — no-answer forwards and
 voicemail behave exactly as for an unanswered desk phone, and trunk failover logic does
 not misfire.

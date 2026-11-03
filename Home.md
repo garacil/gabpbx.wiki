@@ -8,7 +8,8 @@ Project website: <https://gabpbx.org/> · en español: <https://gabpbx.org/es/>
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.9.1**. It completes `chan_sofia` as a broad,
+The current release is **GABPBX 1.9.12**; see *What is new* below for each release, and the
+[GitHub releases](https://github.com/garacil/gabpbx/releases) for the binary packages. GABPBX completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
 BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
@@ -43,6 +44,34 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.9.12
+
+**Calls answered after a push wake-up have audio.** A call to an extension whose only devices
+were asleep and reachable by push rang the woken phone and was answered, but nobody heard
+anything: the branch sent to that phone offered `0.0.0.0` as our media address (in the SDP `c=`,
+the ICE candidate, `From` and `Contact`), so no ICE, DTLS or SRTP could start. Each branch now
+resolves our address toward its own contact. A peer with any live binding was not affected. See
+*Mobile Push Wake-up* in [[Chan-Sofia]].
+
+1.9.12 is also the first release with its **binary packages** published: `.deb` for Debian 12
+and 13 and Ubuntu 22.04 and 24.04, `.rpm` for RHEL 9 and its rebuilds, on the
+[GitHub release](https://github.com/garacil/gabpbx/releases) with `SHA256SUMS`. See *Binary
+packages* in [[Build-and-Installation]].
+
+## What is new in 1.9.11
+
+The release that introduced the **binary packages** (first published with 1.9.12): `.deb` for
+Debian 12 and 13 and Ubuntu 22.04 and 24.04, `.rpm` for RHEL 9 and its rebuilds (AlmaLinux, Rocky
+Linux), each built and tested in its own distribution. Building there found two bugs, both fixed;
+nothing changes in `chan_sofia` since 1.9.10.
+
+- **`app_voicemail` no longer writes one byte past a buffer for each mailbox.** The full mailbox
+  name had no room for the `@` between mailbox and context. Most builds overwrote that byte
+  silently; Ubuntu 24.04's `_FORTIFY_SOURCE=3` caught it and aborted the start.
+- **The tree builds with GCC 11 to 14.** The bundled editline got an option only GCC 14 knows, so a
+  clean build failed on Debian 12, Ubuntu 22.04 and 24.04 and RHEL 9, and a fixed `-march=native`
+  that tied it to the build CPU.
 
 ## What is new in 1.9.10
 

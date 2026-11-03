@@ -41,12 +41,12 @@ This page lists the application modules present in the current source tree.
 
 | Module | Purpose |
 | --- | --- |
-| `app_queue` | Call queueing. |
+| `app_queue` | Call queueing. Realtime members raise the same AMI events as dynamic ones and `QueueStatus` lists every realtime queue (1.9.10). |
 | `app_confbridge` | Conference bridge application. |
 | `app_meetme` | MeetMe conference bridge. |
 | `app_page` | Page multiple phones. |
 | `app_followme` | Find-me/follow-me. |
-| `app_directed_pickup` | Directed call pickup. |
+| `app_directed_pickup` | Directed call pickup. `PickupChan` takes the exact channel name first, then `<name>-<suffix>`, and never a bare prefix (1.9.10). |
 | `app_chanspy` | Listen to active channel audio. |
 | `app_dahdibarge` | Barge into DAHDI channels. |
 

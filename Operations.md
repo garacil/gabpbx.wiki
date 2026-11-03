@@ -15,6 +15,19 @@ journalctl -u gabpbx
 
 For crash debugging, run GABPBX under `gdb` instead of the service manager.
 
+The binary packages (from 1.9.12, see [[Build-and-Installation]]) install `gabpbx.service` but
+do not enable it: edit `/etc/gabpbx`, then `systemctl enable --now gabpbx`.
+
+## Updating A Module
+
+`module reload <module>` only re-reads the module's configuration; it never loads a new `.so`.
+To run a new build of a module:
+
+- install the file with `install -m 755` (or copy it under another name and `mv` it into
+  place); never `cp` over the loaded `.so`, which rewrites the file the running process has
+  mapped and can crash it;
+- then `gabpbx -rx "core restart when convenient"`, which waits until there are no calls.
+
 ## CLI
 
 Start foreground console:

@@ -5,6 +5,33 @@ This page documents the normal source build for GABPBX.
 Do not edit generated `configure` or make scripts for a normal build. Use the
 standard build method.
 
+## Binary packages
+
+From 1.9.12 every release ships amd64 packages on its
+[GitHub release page](https://github.com/garacil/gabpbx/releases), with `SHA256SUMS`:
+
+| Distribution | Package | Install |
+| --- | --- | --- |
+| Debian 12, Debian 13 | `gabpbx_<version>-1~debian12_amd64.deb`, `~debian13` | `apt install ./gabpbx_…deb` |
+| Ubuntu 22.04, Ubuntu 24.04 | `gabpbx_<version>-1~ubuntu22.04_amd64.deb`, `~ubuntu24.04` | `apt install ./gabpbx_…deb` |
+| RHEL 9, AlmaLinux 9, Rocky Linux 9 | `gabpbx-<version>-1.el9.x86_64.rpm` | `dnf install epel-release && dnf install ./gabpbx-…rpm` |
+
+Each is built and tested in its own distribution; a `.tar.gz` of each installed tree is published
+too. What a package does:
+
+- installs GABPBX under `/usr` (`/usr/sbin/gabpbx`, modules in `/usr/lib/gabpbx/modules`) and its
+  own build of Sofia-SIP in `/usr/lib/gabpbx/lib`, found through an rpath, so the distribution's
+  `libsofia-sip-ua` is never used;
+- installs the sample configuration in `/etc/gabpbx`, kept on upgrade, with `modules.conf`
+  loading `chan_sofia` and not `chan_sip` (both register the `SIP` channel type; swap the two
+  `noload` lines at its end to use `chan_sip`);
+- creates the `gabpbx` system user and the `gabpbx.service` systemd unit, **not enabled**: edit the
+  configuration, then `systemctl enable --now gabpbx`;
+- carries no sound files: install the prompts and music on hold you want under `/var/lib/gabpbx`.
+
+Builds are generic for the architecture (`BUILD_NATIVE` off). For any other distribution, build
+from source as below.
+
 ## Base Build
 
 ```sh
@@ -39,6 +66,29 @@ make -j$(nproc)
 ```
 
 Uppercase `-J` is not the GNU make parallel-build option.
+
+On a **freshly unpacked or cloned tree**, run the clean check and the generated headers alone
+first. `make` runs `make clean` when `.lastclean` is missing, and in a parallel build that clean
+runs at the same time as the compilation and deletes fresh objects (`cannot find X.o`):
+
+```sh
+make menuselect.makeopts
+make cleantest
+make main/version.c include/gabpbx/version.h include/gabpbx/build.h \
+     include/gabpbx/buildopts.h defaults.h makeopts.embed_rules
+make -j$(nproc)
+```
+
+**Binaries for other machines:** `BUILD_NATIVE` is on by default in `menuselect` and adds
+`-march=native`, which ties the binaries to the CPU of the build machine. Turn it off when the
+build runs anywhere else:
+
+```sh
+menuselect/menuselect --disable BUILD_NATIVE menuselect.makeopts
+```
+
+**Compilers:** from 1.9.11 the tree builds with GCC 11 to 14 (Debian 12 and 13, Ubuntu 22.04 and
+24.04, RHEL 9). Before it, the bundled editline only configured with GCC 14.
 
 ## Debian 13 Install Recipe
 

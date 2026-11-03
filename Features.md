@@ -511,7 +511,8 @@ off `sofia_thread`. `channels/chan_sofia.c:7466-7500`.
 ### Dialplan functions
 `${SIPPEER()}`, `${SIP_HEADER()}`, `${SIPCHANINFO()}`, `${CHECKSIPDOMAIN()}` —
 chan_sip-parity verbatim. The channel registers tech type `SIP`, so
-`${CHANNEL(...)}`, AMI and CDR all see `SIP/<peer>` exactly as before.
+`${CHANNEL(...)}`, AMI and CDR all see `SIP/<peer>-<8 hex>`, named as `chan_sip` names its
+channels (since 1.9.10).
 `channels/chan_sofia.c:5789-6128`.
 
 ### Per-peer option parity
