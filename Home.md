@@ -8,7 +8,7 @@ Project website: <https://gabpbx.org/> · en español: <https://gabpbx.org/es/>
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.9.12**; see *What is new* below for each release, and the
+The current release is **GABPBX 1.9.13**; see *What is new* below for each release, and the
 [GitHub releases](https://github.com/garacil/gabpbx/releases) for the binary packages. GABPBX completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
@@ -44,6 +44,19 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.9.13
+
+**An Android phone woken by push stops ringing when the call ends.** On Android the call push
+shows the incoming-call card by itself. When the app cannot register again (some vendors stop
+the background work that does it), the phone never gets the INVITE nor the CANCEL, and the card
+and a connected headset kept ringing after the call was over. Every pushed Android device that
+did not get the INVITE now receives an FCM `call_cancel` with the same `uuid` and a reason
+(`cancelled`, `answered_elsewhere` or `timeout`), from the native sender and from the script
+sender (`send_push_cancel.py`). A cancelled device is pushed again when a redial or a waiting
+call needs it. A call parked by the no-answer guard is now released as soon as the caller hangs
+up. See *Mobile Push Wake-up* in [[Chan-Sofia]]. The binary packages are on the
+[GitHub release](https://github.com/garacil/gabpbx/releases) with `SHA256SUMS`.
 
 ## What is new in 1.9.12
 

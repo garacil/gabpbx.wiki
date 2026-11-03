@@ -2301,7 +2301,9 @@ leg: the old one is detached first (a late `408`/`487` from it can no longer tou
 live call) and a fresh INVITE with the **same Call-ID** goes to the new binding; no
 CANCEL hits the wire (with no provisional received, RFC 3261 §9.1 defers it anyway). A
 provisional that arrives *after* the fire — a slow phone rather than a dead one —
-quietly unparks the entry and the original leg wins.
+quietly unparks the entry and the original leg wins. A caller who hangs up releases the
+in-flight entry at once (before 1.9.13 it stayed until `push_wait`, counting a failed wake
+against the device and logging a no-answer timeout for a call that had already ended).
 
 **Multi-ring resume (1.7.0).** With several devices on one account, first-registrant-wins
 delivered the call to whichever device re-registered fastest — rarely the one the user
@@ -2324,6 +2326,45 @@ the live device — the caller keeps hearing ringback until every pushed device 
 §16.7 step 6). A `6xx` overrides the wait and cancels the other branches (see *When an outbound
 call fails*). No branch is appended once a device has answered, the end of the call has been
 decided, or a `6xx` has been received (RFC 3261 §16.7 step 5).
+
+**Stopping an Android card the call never reaches (1.9.13).** On Android the call push puts the
+incoming-call card on screen by itself. If the app never manages to send its wake REGISTER
+(some vendors stop the background work that would send it), the phone never gets the INVITE,
+so it cannot get the CANCEL either, and its card keeps ringing after the call is over.
+`chan_sofia` therefore sends a second FCM data message, `type=call_cancel`, with the same
+`uuid`, to every pushed Android device (`X-Push-Platform: android`, FCM token) that did not
+receive an INVITE for that call:
+
+- `reason=cancelled`: the caller gave up, or Dial's timeout ended the attempt (the callee leg
+  cannot tell them apart), while the call waited for the device; also when a call delivered to
+  other devices of the account ends unanswered.
+- `reason=answered_elsewhere`: another destination of the same Dial answered (the case in
+  which the SIP CANCEL carries `Reason: SIP;cause=200`), another device of the account
+  answered, or the call went to one device only, so the others will never get an INVITE.
+- `reason=timeout`: no device registered within `push_wait`.
+
+Devices that got the INVITE are recognised by their `+sip.instance` and receive the normal SIP
+CANCEL instead; a device registered without an instance is left out whenever some device of
+the account got the INVITE, since it may be that one. iOS devices never get one: a VoIP push
+must report a call, and a woken iPhone gets the INVITE and the CANCEL. One cancel per device
+per call. A device whose card was just cancelled is pushed again by a redial even inside
+`push_min_interval`, and a second call to the account that arrived inside that interval, and so
+was waiting on the cancelled card, is pushed to the device at that moment.
+
+```json
+{"message": {"token": "<FCM token>", "data": {"type": "call_cancel", "uuid": "<uuid of the call push>", "reason": "cancelled", "caller": "<as in the call push>", "callerName": "<as in the call push>"}, "android": {"priority": "HIGH", "ttl": "30s"}}}
+```
+
+The `ttl` is 30 s, not the call push's 0 s, so a phone that drops off the network for a moment
+after showing the card still gets it. FCM does not guarantee the order of delivery, so the app
+should remember cancelled uuids for a while and drop a call push that arrives after its
+cancel; and FCM expects a high-priority message to end in something the user sees, which a
+missed-call notification for `cancelled` and `timeout` provides. The native sender sends it;
+the script sender runs `send_push_cancel.py <token> <caller> <callerName> <uuid> <reason>`
+from `push_scripts` and, if that script is missing, sends no cancel and says so in the log
+once a minute. The result goes to `push_log` as `cancel` (reason and result); a cancel never
+changes the device's last result and never purges its token. Cancels use at most half of
+either sender's queue, so call pushes always find room.
 
 **Setup.**
 
@@ -2358,13 +2399,15 @@ Create the two tables once at deploy (`push_tokens` keyed on `(peer, device_id)`
 token/platform/type/instance/timestamps/fail_count columns; `push_log` as an event
 journal) and enable SQLite WAL on the file so operator reads never block the driver.
 The sender scripts live in `push_scripts` with their APNs `.p8` auth key and FCM
-service-account JSON beside them (mode 0600). `push=no` on a peer opts it out.
+service-account JSON beside them (mode 0600); from 1.9.13 the script sender also uses
+`send_push_cancel.py` (see the `call_cancel` paragraph above). `push=no` on a peer opts it out.
 
 **Observability.** `sip show push [peer]` lists cached tokens (redacted to
 `first6…last4/length`) and parked calls; every transition is journaled in `push_log`
 (`parked`, `sent`, `registered`, `resumed`, `timeout`, `caller_hangup`, `dead_token`,
 `orphaned`; 1.7.0 adds `sent`/`noresponse` for a guard fire, `unparked` when the old leg
-wins and `swap_fail` for an immediate post-swap failure) and logged as `Sofia PUSH:`
+wins and `swap_fail` for an immediate post-swap failure; 1.9.13 adds `cancel` for each
+`call_cancel` sent, and `sent`/`renotify` when a waiting call is pushed to a cancelled device) and logged as `Sofia PUSH:`
 driver lines; `sip show push` also reports the guard window (`noresponse=4s`).
 
 **The sender (1.8.1).** By default the notifications are sent **natively, from inside the
