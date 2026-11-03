@@ -12,8 +12,8 @@ From 1.9.12 every release ships amd64 packages on its
 
 | Distribution | Package | Install |
 | --- | --- | --- |
-| Debian 12, Debian 13 | `gabpbx_<version>-1~debian12_amd64.deb`, `~debian13` | `apt install ./gabpbx_…deb` |
-| Ubuntu 22.04, Ubuntu 24.04 | `gabpbx_<version>-1~ubuntu22.04_amd64.deb`, `~ubuntu24.04` | `apt install ./gabpbx_…deb` |
+| Debian 12, Debian 13 | `gabpbx_<version>-1.debian12_amd64.deb`, `.debian13` | `apt install ./gabpbx_…deb` |
+| Ubuntu 22.04, Ubuntu 24.04 | `gabpbx_<version>-1.ubuntu22.04_amd64.deb`, `.ubuntu24.04` | `apt install ./gabpbx_…deb` |
 | RHEL 9, AlmaLinux 9, Rocky Linux 9 | `gabpbx-<version>-1.el9.x86_64.rpm` | `dnf install epel-release && dnf install ./gabpbx-…rpm` |
 
 Each is built and tested in its own distribution; a `.tar.gz` of each installed tree is published
