@@ -1840,7 +1840,8 @@ Concepts:
 - `callingpres` sets the presentation of calls coming **from** the peer when no trusted
   PAI/RPID set one, as in `chan_sip`. On a call **to** a peer, the `From`, PAI/RPID and push
   follow the caller's own presentation (the connected line): a hidden caller goes out as
-  `anonymous`, and the called peer's `callingpres` never hides a visible caller.
+  `anonymous` in the `From`, PAI and `Contact` alike, and the called peer's `callingpres`
+  never hides a visible caller.
 
 Use `trustrpid=yes` only for trusted upstream systems or SBCs.
 
@@ -2270,10 +2271,11 @@ through the companion sender scripts (APNs VoIP over HTTP/2 with production→sa
 fallback; FCM v1 data message). The sender runs on a dedicated taskprocessor with an
 argv-only fork/exec — never a shell — a captured one-line result, an 8-second deadline
 and SIGKILL; tokens are always redacted in logs. The push payload's `uuid` is a
-pre-generated Call-ID. Its `caller` and `callerName` are the calling party exactly as the
-INVITE's `From` carries it (the connected line of the outbound leg, not the dialled
-extension), and `anonymous` / `Anonymous` when the caller's presentation is restricted, so
-the incoming-call screen built from the push matches the one built from the INVITE.
+pre-generated Call-ID. Its `caller` and `callerName` both carry the calling party's number,
+the same user the INVITE's `From` carries (the connected line of the outbound leg, not the
+dialled extension), and `anonymous` / `Anonymous` when the caller's presentation is
+restricted, so the incoming-call screen built from the push matches the one built from the
+INVITE.
 
 **Resume.** Any successful REGISTER of the account delivers its parked calls: the INVITE
 goes out through the same builder normal calls use, carrying the announced Call-ID, so
