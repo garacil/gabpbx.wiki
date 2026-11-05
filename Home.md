@@ -45,6 +45,21 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
+## What is new in 1.9.15
+
+**One answer for every request that cannot authenticate, and a phone that does not answer is not
+rung.** A name that is not an account, an address the account's `deny`/`permit` refuses and a
+`REGISTER` for a static account now get exactly the answers of a wrong password — `401`, then
+`403` — for `REGISTER`, `INVITE`, `MESSAGE` and `SUBSCRIBE`, with the same blacklist counting, so a
+scan cannot tell which accounts exist; `alwaysauthreject` always takes its default and
+`allowguest` admits no unknown caller. A call to a phone whose qualify went unanswered is refused
+at once with cause 20, and any final answer to `OPTIONS` counts as alive. `SUBSCRIBE` and `NOTIFY`
+carry a `Contact`; a realtime peer is called at its stored registration only while it can still
+be current; a peer's larger `session-minse` gets `422` and an accepted `Session-Expires` is never
+raised; a leg's media stop at hangup, also during a transfer's deferred `BYE`. Only
+`chan_sofia.so` changes. See [[Chan-Sofia]]; the binary packages are on the
+[GitHub release](https://github.com/garacil/gabpbx/releases) with `SHA256SUMS`.
+
 ## What is new in 1.9.14
 
 **Calls end when the SIP session ends, and survive what should not end them.** A refused
