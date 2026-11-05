@@ -1771,6 +1771,9 @@ Supported media behavior:
   on the RTP port + 1, the peer's reports read (`sip show channelstats`). WebRTC legs use
   rtcp-mux. Natively (p2p) bridged legs send no reports, as with `chan_sip`. A leg's media stop
   when its channel hangs up, also while a blind transfer's deferred BYE keeps the dialog open.
+  While a leg's media go directly between the endpoints (`directmedia`), and during a T.38 fax
+  without audio, its RTCP is paused, and it resumes when the audio returns to the PBX or the fax
+  is refused or ends, as `chan_sip` does.
 - Direct media policy.
 - Hold detection and bridge hold signaling.
 
