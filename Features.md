@@ -90,8 +90,9 @@ dispatched from `nua_i_invite` at `channels/chan_sofia.c:10750`.
 ### INVITE digest authentication
 Incoming calls can be challenged for a password so only authenticated users
 place calls, with toll-fraud guards for unknown and guest callers.
-`sofia_verify_digest_auth()` at `channels/chan_sofia.c:5464`; `alwaysauthreject`
-challenge and `allowguest=no` 403 in the same path.
+`sofia_verify_digest_auth()`; a caller that is not an account (or whose address the account's ACL
+refuses) gets the same `401`/`403` as a wrong password (`sofia_reject_as_unknown`), always: no guest
+call is admitted.
 
 ### Digest algorithms — MD5 + SHA-256 (RFC 7616)
 Passwords are verified with classic MD5 or the stronger SHA-256, selectable per

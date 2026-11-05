@@ -1086,10 +1086,10 @@ Behavior:
 
 - Only a `host=dynamic` peer registers, as in `chan_sip`. A peer with a fixed `host=` takes its
   address from it, so its REGISTER is refused after the ACL check and before authentication, with
-  `Peer '<name>' is trying to register, but not configured as host=dynamic` in the log: with
-  `alwaysauthreject=yes` it gets the same answers as an unknown peer, otherwise `403 Forbidden`.
-  Unlike `chan_sip`, this refusal never counts toward the blacklist, so an address shared with a
-  trunk or other devices is not banned.
+  `Peer '<name>' is trying to register, but not configured as host=dynamic` in the log: it gets the
+  answers of a wrong password, as any request that cannot authenticate. Unlike `chan_sip`, this
+  refusal never counts toward the blacklist, so an address shared with a trunk or other devices is
+  not banned (after enough credentialed tries a static account can therefore be told apart).
 - `REGISTER` can create or update peer contact entries.
 - Multiple contacts can be stored for the same peer.
 - `max_contacts` limits how many active contacts a peer may use (range
@@ -1509,15 +1509,21 @@ Implemented behavior:
   gets the same answer for an existing and a non-existent account
 - configurable algorithm offer (`auth_algorithms`, see below)
 - anti-downgrade verification (only an offered algorithm is accepted)
-- `alwaysauthreject` to avoid username enumeration
-- AMI `AuthFailure` event on authentication failure paths
+- one answer for every request that cannot authenticate, whatever the name: a name that is not an
+  account, an address the account's `deny`/`permit` refuses, a `REGISTER` for a non-dynamic account
+  and a wrong password all get `401` with a challenge when they carry no credentials (RFC 3261
+  section 22.2) and `403` when the credentials are not accepted (section 22.1), with the same work
+  and the same blacklist counting, for `REGISTER`, `INVITE`, `MESSAGE` and `SUBSCRIBE`;
+  `allowsubscribe=no` and the `path=yes` `420` come after the digest. `alwaysauthreject` always
+  takes its default (`yes`); `no` is logged and ignored
+- AMI `AuthFailure` event for the `401` of the User-Agent allowlist (`lockuseragent`)
 
 Relevant options:
 
 ```ini
 realm=gabpbx
 auth_algorithms=md5
-alwaysauthreject=yes
+alwaysauthreject=yes      ; always on: "no" is ignored
 nonce_ttl_seconds=3600
 force_invite_auth=no
 ```
@@ -1706,8 +1712,10 @@ NAT-aware in-dialog and SDP routing (chan_sip parity):
 - Inbound INVITE matching falls back to a source-IP search of `peers` when
   the From-username does not name a configured peer. This lets `host=<ip>`
   trunks be identified by their SBC source address even when the carrier
-  uses the dialled number as the From-user. Without this fallback the
-  default-deny `alwaysauthreject` path emits a 401 the trunk cannot answer.
+  uses the dialled number as the From-user. Without this fallback the call
+  would be answered like any name that cannot authenticate (a 401 the trunk
+  cannot answer). A provider whose INVITEs come from addresses no peer
+  matches needs a peer per source address.
 - The SDP `c=` host on incoming responses is replaced with `peer->src_addr`
   for peers with `nat=force_rport` or `comedia` when the advertised host is
   a private LAN address. RTP is then sent to the public NAT-mapped source
@@ -2557,8 +2565,8 @@ SIPMESSAGE_CONTENT_TYPE   message Content-Type
 SIPMESSAGE_BODY           message text
 ```
 
-An unknown sender is accepted only when `allowguest=yes`; otherwise it gets `403`. A
-sender is matched to a peer by the From user-part. The accepted response is `202`, `404`
+A sender that is not an account gets the answers of a wrong password (`401`, then `403`):
+`allowguest` admits no unknown sender. A sender is matched to a peer by the From user-part. The accepted response is `202`, `404`
 if the extension does not exist, `405` if messaging is off.
 
 Example dialplan that logs and auto-replies:
@@ -2654,6 +2662,14 @@ sip notify <type> <peer> [<peer>...]
 `sip qualify peer` sends an OPTIONS keep-alive to a peer immediately; the result is
 asynchronous (watch `sip show peers` or the `PeerStatus` AMI event). `load` is
 accepted for `chan_sip` compatibility (realtime peers load automatically).
+Any final answer to the OPTIONS means the device is there (a `405`, `401` or `501` too);
+only no answer, or the `408`/`503` the SIP stack reports for a timeout or a transport error,
+makes the peer `UNREACHABLE`. A slower answer than `qualifytimeout` makes it `LAGGED`. A call
+to an `UNREACHABLE` peer is refused at once with cause 20 (`CHANUNAVAIL`), as `chan_sip` does,
+when the unanswered probe went to the peer's single live registration, after it last
+registered, and the INVITE would go to that same address; a peer with push tokens, a fork to
+several registrations and a `LAGGED` peer are never refused. A new `REGISTER` from an
+unreachable peer, or from a new address, triggers an immediate qualify.
 `sip notify` sends a named NOTIFY built from a `sip_notify.conf` section to one or
 more peers — for example `sip notify check-sync 100` to reboot a phone. The section's
 lines become SIP headers (`Event` and `Content` are special; a
