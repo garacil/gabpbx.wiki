@@ -694,8 +694,14 @@ Primary implemented call flows:
   reflects the peer's session-timer policy (RFC 4028) and carries the GRUU
   target-refresh Contact when `gruu` is enabled. Glare (an offer we already have
   in flight) returns `491`, and an offer before the dialog is confirmed returns
-  `500` with `Retry-After`. `UPDATE` is advertised in `Allow`. Outbound `UPDATE`
-  (using it to send our own session-timer refresh) is a planned follow-up.
+  `500` with `Retry-After`. `UPDATE` is advertised in `Allow`.
+
+- Session refresh (RFC 4028). When `chan_sofia` is the refresher it refreshes with an `UPDATE`
+  without SDP if the peer's `Allow` lists `UPDATE`, otherwise with a re-INVITE carrying the
+  current SDP (never the first INVITE's offer; an unchanged SDP keeps its `o=` version, RFC 3264
+  §8). A peer that refuses the `UPDATE` gets re-INVITEs from then on. `[general] session-minse`
+  (at least 90) is the minimum the SIP stack enforces on a first INVITE: a lower
+  `Session-Expires` is answered `422` with that `Min-SE`.
 
 - Dynamic endpoint registration.
 - Inbound calls from peers.
@@ -739,8 +745,13 @@ A final error response to an outbound INVITE reaches the dialplan as it does wit
   does is given up by the SIP stack after 32 s (64×T1, RFC 3261 §9.1). A device that answers `200`
   before taking the CANCEL still gets the call. A `4xx`/`5xx` from one device does not stop the
   others.
-- On a call already answered, a failed session-refresh re-INVITE ends the call with the status's
-  cause.
+- On a call already answered, a refused re-INVITE (hold, session refresh, identity update) keeps
+  the call (RFC 3261 §14.1) unless the response ends the dialog (RFC 5057, e.g. `481`, `408`,
+  `404`, `410`, `480`-`485`); then the call ends with the status's cause.
+- A session the SIP stack ends by itself ends the channel too, with cause 18 (no user response):
+  a `2xx` never ACKed (`BYE` "ACK Timeout" after 64×T1, RFC 3261 §13.3.1.4), a session the peer,
+  as refresher, let expire (`BYE` "Session timeout", RFC 4028 §10), and an inbound INVITE whose
+  reliable provisional was never PRACKed (the stack answers `504`).
 
 Before, every failure was `CHANUNAVAIL` with no cause, so the dialplan could not tell a busy
 destination from an unreachable one.
@@ -1042,8 +1053,9 @@ For a peer whose `host=` is a DNS name, the peer address is the one the name res
 peer was loaded (refreshed by dnsmgr when it is enabled): the first A/AAAA record, which is where
 the INVITE goes, because its Request-URI carries the port (RFC 3263 §4.2) — as in `chan_sip`. A
 name that did not resolve at load is looked up again when the call is placed (`chan_sip` refuses
-that call). An unregistered `host=dynamic` peer with `defaultip=` uses that address; one without
-`defaultip=` and without push wake-up is refused before any signalling with cause 20
+that call). An unregistered `host=dynamic` peer with `defaultip=` uses that address — also once its
+registrations, kept by `ignoreregexpire`, have all expired and the expiry sweep has unregistered
+it; one without `defaultip=` and without push wake-up is refused before any signalling with cause 20
 (`UNREGISTERED`), as in `chan_sip`. When no address is known at all (a name that still does not
 resolve), no route is asked for: the call takes `bindaddr` (or `externaddr`, when configured)
 directly, without the `acl.c: Cannot connect` warning it used to log on every such call.
@@ -1055,6 +1067,10 @@ Here` (RFC 3264 §8.4: `c=0.0.0.0` means no media is to be sent).
 ## Registration
 
 `chan_sofia` supports dynamic peer registration with multi-contact storage.
+
+A reload that turns a registered peer from `host=dynamic` into a static host drops its
+registrations, as `sip unregister` does (AMI `PeerStatus` `Unregistered`, `Cause: Reload`), so
+calls go to the configured host; a reload the other way forgets the old host address.
 
 Core options:
 
@@ -1489,6 +1505,8 @@ Implemented behavior:
 - nonce TTL
 - stale nonce challenge
 - nonce-count replay protection
+- the nonce is bound to the realm and the method, never to the account name, so a replayed nonce
+  gets the same answer for an existing and a non-existent account
 - configurable algorithm offer (`auth_algorithms`, see below)
 - anti-downgrade verification (only an offered algorithm is accepted)
 - `alwaysauthreject` to avoid username enumeration
@@ -1731,6 +1749,9 @@ Supported media behavior:
 - DTMF mode handling.
 - Inband DTMF through DSP when configured.
 - RTP timeout, hold timeout and keepalive.
+- RTCP (RFC 3550) on every non-WebRTC audio leg, RTP/AVP and RTP/SAVP: sender/receiver reports
+  on the RTP port + 1, the peer's reports read (`sip show channelstats`). WebRTC legs use
+  rtcp-mux. Natively (p2p) bridged legs send no reports, as with `chan_sip`.
 - Direct media policy.
 - Hold detection and bridge hold signaling.
 
@@ -1817,6 +1838,11 @@ Operational notes:
 - Unset encryption fields should behave as disabled.
 - If encryption is enabled but SRTP setup fails, call setup should fail clearly.
 - Per-suite fresh key policy is available as a stronger `chan_sofia` option.
+- Replay protection (RFC 3711 §3.3.2), `rtp.conf` `[general]` `srtpreplayprotection=yes` (default):
+  a packet behind the replay window — typically a late one from the previous network path after
+  a Wi-Fi/mobile handover — and a duplicate are discarded. With `no`, a late packet re-creates
+  the SRTP session (only for a device known to reset its sequence numbers mid-call).
+  `res_srtp.so` and `res_rtp_gabpbx.so` must always be upgraded together.
 
 ## Identity Headers
 

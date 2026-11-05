@@ -8,7 +8,7 @@ Project website: <https://gabpbx.org/> · en español: <https://gabpbx.org/es/>
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.9.13**; see *What is new* below for each release, and the
+The current release is **GABPBX 1.9.14**; see *What is new* below for each release, and the
 [GitHub releases](https://github.com/garacil/gabpbx/releases) for the binary packages. GABPBX completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
@@ -44,6 +44,22 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.9.14
+
+**Calls end when the SIP session ends, and survive what should not end them.** A refused
+re-INVITE no longer hangs up an answered call unless the response ends the dialog; session
+refreshes are an `UPDATE` without SDP (when the peer allows it) or a re-INVITE with the current
+SDP; the `2xx` to our own re-INVITE is acknowledged at once on NAT and WebSocket legs. A late SRTP
+packet (a Wi-Fi/mobile handover) no longer re-creates the SRTP session and kills the audio, and a
+duplicate one is discarded instead of played as noise — new `rtp.conf` option
+`srtpreplayprotection`, default `yes`. A session the stack ends by itself (a `2xx` never ACKed,
+an expired session timer, a reliable provisional never PRACKed) now ends the channel. Plain and
+SDES audio legs get RTCP; `[general] session-minse` reaches the stack; the digest nonce no longer
+reveals which accounts exist; `defaultip=` is used once an expired registration is gone; a reload
+that makes a dynamic peer static drops its registrations. **`res_srtp.so` and `res_rtp_gabpbx.so`
+must be upgraded together.** See [[Chan-Sofia]]; the binary packages are on the
+[GitHub release](https://github.com/garacil/gabpbx/releases) with `SHA256SUMS`.
 
 ## What is new in 1.9.13
 
