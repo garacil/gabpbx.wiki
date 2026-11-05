@@ -701,7 +701,10 @@ Primary implemented call flows:
   current SDP (never the first INVITE's offer; an unchanged SDP keeps its `o=` version, RFC 3264
   §8). A peer that refuses the `UPDATE` gets re-INVITEs from then on. `[general] session-minse`
   (at least 90) is the minimum the SIP stack enforces on a first INVITE: a lower
-  `Session-Expires` is answered `422` with that `Min-SE`.
+  `Session-Expires` is answered `422` with that `Min-SE`. A peer's own, larger `session-minse`
+  gets the same `422` with its value when the INVITE says `Supported: timer`; a request without
+  it (INVITE, re-INVITE or UPDATE) is accepted at the interval it asked for, never raised
+  (RFC 4028 section 9).
 
 - Dynamic endpoint registration.
 - Inbound calls from peers.
@@ -1759,7 +1762,8 @@ Supported media behavior:
 - RTP timeout, hold timeout and keepalive.
 - RTCP (RFC 3550) on every non-WebRTC audio leg, RTP/AVP and RTP/SAVP: sender/receiver reports
   on the RTP port + 1, the peer's reports read (`sip show channelstats`). WebRTC legs use
-  rtcp-mux. Natively (p2p) bridged legs send no reports, as with `chan_sip`.
+  rtcp-mux. Natively (p2p) bridged legs send no reports, as with `chan_sip`. A leg's media stop
+  when its channel hangs up, also while a blind transfer's deferred BYE keeps the dialog open.
 - Direct media policy.
 - Hold detection and bridge hold signaling.
 
