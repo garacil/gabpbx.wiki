@@ -2448,11 +2448,15 @@ push_resume_window=2     ; 1.7.0: seconds the resume collects wake REGISTERs bef
                          ; forking to every binding (0 = first-registrant-wins; 0..5)
 push_sender=native       ; 1.8.1: native | script — which transport sends the
                          ; notifications (reload-safe, so switching is a live A/B)
+push_reregister=yes      ; 1.9.16: silent re-register push before a registration ends
+push_reregister_lead=120 ; 1.9.16: seconds before the end (30..600), plus 0-59 s per device
 ```
 
 Create the two tables once at deploy (`push_tokens` keyed on `(peer, device_id)` with
 token/platform/type/instance/timestamps/fail_count columns; `push_log` as an event
 journal) and enable SQLite WAL on the file so operator reads never block the driver.
+From 1.9.16 the driver reads `push_log` by time once per start: an index keeps that cheap
+on a busy box (`CREATE INDEX IF NOT EXISTS push_log_ts ON push_log(ts);`).
 The sender scripts live in `push_scripts` with their APNs `.p8` auth key and FCM
 service-account JSON beside them (mode 0600); from 1.9.13 the script sender also uses
 `send_push_cancel.py` (see the `call_cancel` paragraph above). `push=no` on a peer opts it out.
@@ -2462,8 +2466,38 @@ service-account JSON beside them (mode 0600); from 1.9.13 the script sender also
 (`parked`, `sent`, `registered`, `resumed`, `timeout`, `caller_hangup`, `dead_token`,
 `orphaned`; 1.7.0 adds `sent`/`noresponse` for a guard fire, `unparked` when the old leg
 wins and `swap_fail` for an immediate post-swap failure; 1.9.13 adds `cancel` for each
-`call_cancel` sent, and `sent`/`renotify` when a waiting call is pushed to a cancelled device) and logged as `Sofia PUSH:`
+`call_cancel` sent, and `sent`/`renotify` when a waiting call is pushed to a cancelled device; 1.9.16 adds `sent` with
+Call-ID `reregister` for a re-register push, `orphaned`/`restart` for a parked call a restart cut, and `unparked`/`ended`
+when an assisted call ends) and logged as `Sofia PUSH:`
 driver lines; `sip show push` also reports the guard window (`noresponse=4s`).
+
+**The re-register push, scheduled from the stored tokens (1.9.16).** A phone app that the
+system stopped keeps no connection, so its registration lapses unless something wakes it.
+With `push_reregister=yes` (the default) every device whose stored token is an FCM one gets
+one silent `type=reregister` data push `push_reregister_lead` seconds (120 by default, plus
+a fixed 0-59 s per device so phones that registered together are not due together) before
+its registration ends. The schedule is the token rows themselves: `reg_expires` is stored on
+every REGISTER and `last_push_at` after every push, and the table is read back at load, so a
+restart loses no scheduled push. Those that fell due while gabpbx was down go out within two
+minutes of the start, spread per device, and a REGISTER that comes earlier (a live app
+refreshing on its own) moves the next one. A registration shorter than
+`2 × (push_reregister_lead + 60)` seconds gets none (the live app refreshes it itself), and
+neither does one that ended more than 30 minutes ago (the call push still wakes that phone).
+These pushes always go through the native sender, whatever `push_sender` says, take at most
+a quarter of its queue so a call push always finds room, and never go to an APNs VoIP
+token: a VoIP push must report a call to CallKit or iOS terminates the app. Their result
+only stores `last_push_at`; the token is dropped only when FCM says it no longer exists
+(`404`). `sip show push` shows the state on its second line and the seconds left per device
+in the `ReReg` column; the start logs `re-register schedule rebuilt from the database: N
+push(es) due now, M planned`.
+
+**A parked call cut by a restart (1.9.16).** A parked push call lives in memory. A clean
+stop hangs it up and sends its `call_cancel` itself; a gabpbx that dies without its shutdown
+(killed after a stop that hung, or crashed) cannot. At load the driver reads, on its database
+lane, the `push_log` rows the previous run wrote shortly before it stopped: a call that was
+parked or pushed and never ended gets the `call_cancel` it would have sent to each Android
+device still showing its card, and is closed (`orphaned`/`restart`) so a second restart does
+not repeat it.
 
 **The sender (1.8.1).** By default the notifications are sent **natively, from inside the
 module**: one bounded queue and one event-driven thread multiplexing several requests at a

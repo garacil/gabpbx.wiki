@@ -45,6 +45,19 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
+## What is new in 1.9.16
+
+**The re-register push goes when each phone's registration is due, and survives a restart.**
+Every device with an FCM push token gets a silent re-register push about two minutes before its
+registration ends, scheduled from the stored tokens, so a restart loses none and those that fell
+due while gabpbx was down go out within two minutes of the start; never to an APNs VoIP token. A
+parked push call cut by a crash or a killed stop is cancelled on the Android phones at the next
+start. `auth_algorithms` defaults to `md5` again; a peer's address follows a device that stays
+when another leaves; presence `NOTIFY`s go to the source of their `SUBSCRIBE`; a `SUBSCRIBE`
+inside a call's dialog gets `403 Dialog sharing not supported`; a registration seeded from the
+realtime row lapses; no RTCP while a leg's media go direct or during T.38 without audio. See
+[Chan-Sofia](Chan-Sofia) and `CHANGES`.
+
 ## What is new in 1.9.15
 
 **One answer for every request that cannot authenticate, and a phone that does not answer is not
