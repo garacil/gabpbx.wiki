@@ -1573,9 +1573,12 @@ omits `algorithm=` (which implies MD5) when MD5 was not offered — is rejected 
 `400 Bad Request`. A `sha256`-only deployment therefore cannot be coerced back to
 MD5.
 
-The built-in default is `both`, but the shipped `sofia.conf` sets `md5`, because
-`chan_sip` only ever challenges with MD5 — `md5` is the drop-in-compatible choice
-and maximises handset interoperability. Set `both` or `sha256` to opt into SHA-256.
+The built-in default is `md5` (also without the line, or with an invalid value), and
+the shipped `sofia.conf` sets it too: `chan_sip` only ever challenges with MD5, and many
+handsets support nothing else. Set `both` or `sha256` to opt into SHA-256. With `both`, a
+peer whose credential is an `md5secret` answers a SHA-256 digest differently from every
+other name (it is re-challenged with MD5 only), which tells a scanner which names are
+such accounts; with `md5` a SHA-256 answer is refused alike (`400`) for every name.
 
 > A peer configured with `md5secret` (a pre-hashed MD5 credential) and no plaintext
 > `secret` can only authenticate with MD5; keep `auth_algorithms` at `md5` or `both`
@@ -2965,6 +2968,14 @@ columns belong in `sippeers` exclusively. The second
 particular fields onto chains already populated by the sippeers
 parse, so putting them in sipregs leaks across cache rebuilds.
 Schema-design responsibility; not enforced in code.
+
+A `host=dynamic` realtime peer built from a row that stores a registration
+(`ipaddr`, `port`, `regseconds` = the registration instant) is called at that
+address only while the registration can still be current (`regseconds` +
+`maxexpiry` + 10 s). When that window passes without a new REGISTER, the
+expiry sweep unregisters it (`PeerStatus: Unregistered`, cause `Expired`), and
+a call to it is refused with cause 20 if its `qualify` went unanswered at that
+address.
 
 On a 1000-reload stress test on an idle PBX the resident set size
 grows by ~312 bytes per reload, a constant attributable to gabpbx-core
