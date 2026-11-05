@@ -1135,6 +1135,10 @@ registrar rules:
   them all.
 - The `200 OK` echoes back each surviving binding with its own remaining
   expiry.
+- The peer's own address (the one `qualify` probes, the NAT next hop and the
+  realtime row) follows a binding that stays when a device leaves — its
+  `expires=0`, its expiry or its closed TCP/WebSocket flow — preferring a binding
+  that has not expired; the new address is qualified at once.
 
 `sip show peer <name> detail` reflects the per-binding state — `AVAILABLE`
 for a live binding, `EXPIRED` for one past its expiry, and `IN-CALL` while a
@@ -2200,6 +2204,13 @@ Requirements and behavior:
   as in `chan_sip`; a %-escaped user with no hint as sent is tried decoded. The `To` names the
   `entity` of the NOTIFY body.
 - `allowsubscribe` gates whether subscriptions are accepted (global + per-peer).
+- For a watcher with `nat=` or on a WebSocket, every NOTIFY (the final one of an
+  unsubscribe too) goes to the address and transport the `SUBSCRIBE` came from, so
+  two devices of one account each get their own; any other watcher is reached at
+  its `Contact`.
+- A `SUBSCRIBE` inside a call's dialog (dialog reuse, deprecated by RFC 6665
+  section 4.5) is answered `403 Dialog sharing not supported` (section 4.5.2); the
+  subscriber subscribes on a dialog of its own and the call is not affected.
 - The driver provides a device-state callback for `SIP/<peer>`, so a hint over
   `SIP/<peer>` reflects offline (unregistered / unreachable), call-limit busy,
   and on-hold; in-call (in-use/ringing) is derived from the active channel.
