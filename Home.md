@@ -22,8 +22,8 @@ and **DTMF logging**.
 
 A modern SIP channel driver built on the Sofia-SIP NUA stack — specifically our
 own [garacil/sofia-sip](https://github.com/garacil/sofia-sip) fork, tag
-`v2.0.4`, a warning-clean build of Sofia-SIP 2.0.4 on GCC 14 and
-OpenSSL 3 (no behavior or ABI change; see **[[Build-and-Installation]]**). Drop-in for
+`v2.0.5`, a warning-clean build of Sofia-SIP 2.0.5 on GCC 14 and
+OpenSSL 3 that sends from the right local address on multihomed hosts (no ABI change; see **[[Build-and-Installation]]**). Drop-in for
 `chan_sip` (same `SIP` channel, `sip show …` CLI, `SIPpeers` AMI, `sippeers`
 realtime), with capabilities `chan_sip` never had:
 
