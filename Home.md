@@ -45,6 +45,15 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
+## What is new in 1.9.17
+
+**A stop is never lost.** `systemctl stop gabpbx` could hang until systemd killed the process 20 s
+later, on any box, once any child process (a fax or mail script, a push script, MixMonitor, AGI)
+had exited since the start: the main thread's signal loop blocked on its wake-up pipe after an
+interrupted poll and the next stop's token fed that read instead of the flag check. The loop now
+checks its flags after every poll and reads the pipe only when the poll reported data. DEBUG_THREADS
+builds no longer wedge at start-up. See `CHANGES`.
+
 ## What is new in 1.9.16
 
 **The re-register push goes when each phone's registration is due, and survives a restart.**
