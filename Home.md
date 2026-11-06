@@ -45,6 +45,22 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
+## What is new in 1.9.20
+
+**Several phones on one BLF, T.38 negotiated like `chan_sip`, directmedia never loses a move.**
+
+- **BLF and presence.** Two devices of one account can now watch the same extension: each subscription is kept per
+  device and event package. A device is identified by its `+sip.instance`, or else by its transport, source and
+  Contact.
+- **Peer T.38 offers.** A peer's T.38 offer waits for the fax application or the other leg, as with `chan_sip`. It
+  gets `200` with the image answer when they take it, and `488` on a refusal or after 5 s.
+  **Deployment note:** a peer without `t38pt_udptl=yes` now gets `488` at once for a live T.38 offer.
+- **End of a fax.** The audio comes back when a fax ends, with RFC 3264 m= line handling.
+- **Directmedia and glare.** A directmedia move asked for while a re-INVITE is in flight is offered as soon as that
+  re-INVITE completes. A re-INVITE answered `491` is retried after the RFC 3261 §14.1 delay.
+
+See [[Chan-Sofia]] (*Fax And T.38*, *Presence and BLF*) and `CHANGES`.
+
 ## What is new in 1.9.19
 
 **Static trunks are qualified, and a multihomed host sends from the right address.** A peer with a

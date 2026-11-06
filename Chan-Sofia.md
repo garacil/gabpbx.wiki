@@ -61,7 +61,7 @@ intended as a deployment-planning baseline, not a benchmark.
 | Thread | Role |
 | :-- | :-- |
 | `sofia_thread` (`sofia_thread_func` calling `su_root_run`) | NUA event loop. All inbound and outbound SIP traffic — INVITE, REGISTER, OPTIONS, NOTIFY, PRACK, BYE, CANCEL — is dispatched here. Sofia-SIP's `tport_*` layer multiplexes UDP, TCP, TLS, WS and WSS sockets on the same loop. |
-| `sofia_sched` (`ast_sched_thread_create`) | Managed scheduler thread for timed callbacks: T.38 5-second reINVITE abort, REFER transferer-leg BYE defer (32 s safety net), qualify retry. |
+| `sofia_sched` (`ast_sched_thread_create`) | Managed scheduler thread for timed callbacks: T.38 5-second reINVITE abort, REFER transferer-leg BYE defer (32 s safety net), qualify retry, the RFC 3261 §14.1 re-INVITE retry after a `491`. |
 | `sofia_reg_thread` (`sofia_reg_thread_func`) | Outbound REGISTER refresh when `chan_sofia` acts as a UAC against upstream providers. |
 | `sofia_qualify_tid` (`sofia_qualify_thread`) | Periodic OPTIONS keepalive scheduling: a registered peer at its binding, a static `host=` peer at the address its INVITE goes to (a static peer whose probe got no answer at all is refused calls with `CHANUNAVAIL` until it answers again). |
 
@@ -2224,10 +2224,24 @@ Requirements and behavior:
   are notified when an endpoint comes online or goes offline.
 - `Subscription-State` is sent on every NOTIFY (`active;expires=N`, and
   `terminated;reason=timeout` on teardown), per RFC 6665.
-- Subscriptions are torn down on an explicit unsubscribe (`Expires: 0`), on a
-  re-SUBSCRIBE that replaces a prior one, and — for endpoints that simply vanish
-  — by a periodic expiry sweep that removes subscriptions past their granted
-  `Expires`.
+- Several devices of one account can watch the same extension. A subscription is
+  kept per account, extension, event package and **device**:
+  - a device is its `+sip.instance` when the Contact has one, else its transport,
+    source address and Contact;
+  - a refresh is matched by its dialog first, so a NAT port move keeps it;
+  - the same device subscribing again in a new dialog (a phone that restarted)
+    replaces its own subscription;
+  - at most 32 subscriptions per account, extension and event (the oldest is
+    ended with a terminated NOTIFY).
+- Subscriptions are torn down on an explicit unsubscribe (`Expires: 0`, that
+  device's only), on a re-SUBSCRIBE that replaces a prior one of the same device,
+  on a NOTIFY answered with a code RFC 6665 §4.2.2 says MUST remove it (404, 405,
+  410, 416, 480-485, 489, 501, 604) or whose WebSocket connection is gone, and —
+  for endpoints that simply vanish — by a periodic expiry sweep that removes
+  subscriptions past their granted `Expires`. A NOTIFY with no answer keeps the
+  subscription, as with `chan_sip`.
+- The `dialog-info` `version` keeps increasing across a refresh that replaces a
+  subscription of the same dialog (RFC 4235).
 
 Each pushed NOTIFY also emits an AMI `SofiaPresenceState` event (watcher, watched
 extension, previous→new state, dialog state, body format, version) for
@@ -2679,9 +2693,35 @@ t38pt_usertpsource=no
 t38_maxdatagram=-1
 ```
 
-Operational status should be checked against `configs/sofia.conf.sample` and
-current source before a production fax deployment. T.38/Fax support is an area
-with staged behavior and continuing work.
+T.38 is negotiated as with `chan_sip`:
+
+- **A peer's T.38 offer** (a re-INVITE with a live `m=image`):
+  - from a peer without `t38pt_udptl=yes`, it is answered `488` at once;
+  - otherwise it is held (only the stack's `100`) until the fax application or the
+    bridged leg answers. Then it gets `200` with the image answer, or `488` on a
+    refusal or after 5 s;
+  - a CANCEL of the held re-INVITE gets `487` and the call goes on;
+  - an UPDATE with an offer meanwhile gets `500` with `Retry-After`.
+- **Our T.38 offer** (the fax application asks for T.38): the re-INVITE offers audio
+  and image; a refusal gives the application `AST_T38_REFUSED`.
+  - If another re-INVITE is in flight, the offer goes as soon as that one completes.
+  - If the peer offers T.38 at the same time, its offer is answered by the
+    application.
+- **The end of a fax**: the PBX offers the audio back (RFC 3264):
+  - the image stream stays in the offer at port 0, or in an image-only session the
+    audio takes its place;
+  - later offers keep that line at port 0;
+  - its answer moves T.38 to disabled (`AST_T38_TERMINATED`);
+  - a `415`/`488`/`606` hangs the call up, as with `chan_sip`, since it cannot
+    leave T.38.
+- **A `491` to a T.38 or directmedia re-INVITE** (glare) is retried after the
+  RFC 3261 §14.1 delay: 2.1-4 s when the PBX placed the call, else 0-2 s, at most
+  three times in a row.
+- **Answers decline what they do not take at port 0** (RFC 3264 §6, §8.2): an offered
+  image stream without live T.38, or an audio stream offered at port 0.
+
+Check `configs/sofia.conf.sample` and the current source before a production fax
+deployment.
 
 ## CLI Reference
 

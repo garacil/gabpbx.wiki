@@ -377,15 +377,19 @@ rtpmap/fmtp at `channels/sofia/sofia_sdp.c:172-174`; smoother exemption at
 
 ### T.38 fax (UDPTL) with state machine
 Real-time T.38 over UDPTL with a 4-state negotiation machine, re-INVITE
-handling, `far-max-IFP` signaling and a 5-second abort timeout. T.38 is
-correctly suppressed inside WebRTC SDP (a plain `m=image` there would 488 the
-session). `sofia_change_t38_state()` at `channels/sofia/sofia_t38.c:34`.
+handling, `far-max-IFP` signaling and a 5-second abort timeout. A peer's T.38
+offer is held until the fax application answers it (`488` at once when the peer
+has no `t38pt_udptl=yes`). The audio comes back when the fax ends, and a `491` is
+retried after the RFC 3261 §14.1 delay, as with `chan_sip`. T.38 is correctly
+suppressed inside WebRTC SDP (a plain `m=image` there would 488 the session). `sofia_change_t38_state()` at `channels/sofia/sofia_t38.c:34`.
 
 ### Direct media (re-INVITE bridging) with safety gates
 `directmedia` (alias `canreinvite`) lets two endpoints exchange RTP directly
 when safe; it is gated conservatively — any SRTP/DTLS leg, any NAT'd peer, or a
 cross-leg ACL mismatch forces local relay, so encryption is never bridged to a
-non-secure peer. `get_rtp_peer` glue at `channels/chan_sofia.c:3119-3168`.
+non-secure peer. A move the bridge asks for while a re-INVITE is in flight is
+offered as soon as that re-INVITE completes, and a `491` is retried after the
+RFC 3261 §14.1 delay, as with `chan_sip`. `get_rtp_peer` glue at `channels/chan_sofia.c:3119-3168`.
 
 ### Codec negotiation (offer/answer, preference, narrowing)
 Codecs are emitted in configured preference order, the answer is intersected
