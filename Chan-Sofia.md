@@ -751,6 +751,18 @@ A final error response to an outbound INVITE reaches the dialplan as it does wit
 - On a call already answered, a refused re-INVITE (hold, session refresh, identity update) keeps
   the call (RFC 3261 §14.1) unless the response ends the dialog (RFC 5057, e.g. `481`, `408`,
   `404`, `410`, `480`-`485`); then the call ends with the status's cause.
+- One re-INVITE of ours at a time (1.9.22). What is asked while one is in flight waits and goes when
+  the slot frees, in this order: a T.38 offer, a directmedia target, the hold direction last asked
+  for, the latest connected-line identity, the session refresh — as `chan_sip` defers a re-INVITE
+  (`SIP_NEEDREINVITE`). A `491` to any of them is offered again after the RFC 3261 §14.1 delay (at
+  most 3 in a row). A refused session refresh gets one more attempt halfway to the moment the peer
+  may end the session (expiry minus min(32 s, interval/3), RFC 4028 §10); with `UPDATE` refreshes a
+  refused re-INVITE re-arms our refresh instead of stopping it. A resume the peer refuses is logged.
+- A plain-SIP SDP answer has exactly the m= lines of the offer, in its order, the lines not taken at
+  port 0 (RFC 3264 §6, §8.2); an offer with more than 16 lines is refused with `488`. Our later
+  offers keep the session's lines in place and add new streams at the end (§8, §8.1); at the end of
+  an image-only fax the audio comes back on the image line (§8.3.3). WebRTC answers keep their own
+  mirror.
 - A session the SIP stack ends by itself ends the channel too, with cause 18 (no user response):
   a `2xx` never ACKed (`BYE` "ACK Timeout" after 64×T1, RFC 3261 §13.3.1.4), a session the peer,
   as refresher, let expire (`BYE` "Session timeout", RFC 4028 §10), and an inbound INVITE whose
@@ -1495,6 +1507,29 @@ Runtime cache management:
 
 Use this when a realtime peer is edited in SQL and the in-memory cached copy
 must be dropped without restarting GABPBX.
+
+### When the realtime database cannot be read
+
+Since 1.9.22 the realtime engines (`res_config_pgsql`, `res_config_sqlite3`) tell the core when a lookup
+could not run — the connection is down, or the server refused the query for its own reasons (PostgreSQL
+SQLSTATE classes 08, 25, 40, 53, 55P03, 57, 58, XX; for SQLite anything but an error of the query itself).
+A name with no row is still "no such account". With a lookup that failed, `chan_sofia` answers
+`503 Service Unavailable` with `Retry-After` to REGISTER, INVITE, MESSAGE and SUBSCRIBE (presence, MWI)
+instead of the answers an unknown name gets (`401`, then `403` to the credentialed retry and a blacklist
+count): no digest check runs, nothing is blacklisted, the guest path is never taken, and the UA waits and
+tries again (RFC 3261 §21.5.4; RFC 5626 §4.2.1).
+
+```ini
+[general]
+realtime_retry_after = 20   ; each 503 carries a Retry-After between N/2 and N seconds; 0 sends none
+```
+
+After a failure, the lookups of peers not in memory skip the backend for 2 s (or as long as the failed
+lookup took, up to 60 s). Accounts already in memory keep their normal answers. The realtime by-address
+lookup stops at the first step the backend could not answer (a weaker step must not stand in for it). An
+INVITE whose From account could not be read and that is matched only by its source address to a peer
+that is neither a trunk (`insecure=port`/`invite`) nor the exact address and port gets the `503` unless
+the credentials are that peer's: another account behind the same address must not be checked against it.
 
 ## Authentication
 

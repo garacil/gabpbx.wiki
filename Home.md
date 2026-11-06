@@ -45,6 +45,22 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
+## What is new in 1.9.22
+
+**503 when the account database is down, SDP lines kept across re-INVITEs, re-INVITEs never lost.**
+- An account that could not be read because the realtime database was down was answered as if it did not
+  exist (401, then 403 and a blacklist count: a softphone stopped for good). The realtime engines now report
+  a lookup that could not run and chan_sofia answers `503 Service Unavailable` with `Retry-After` (RFC 3261
+  §21.5.4, RFC 5626 §4.2.1) to REGISTER, INVITE, MESSAGE and SUBSCRIBE, with no blacklist count; new
+  `[general] realtime_retry_after` (default 20).
+- A plain-SIP SDP answer has exactly the offer's m= lines, in order, the declined ones at port 0 (RFC 3264
+  §6); our later offers keep the session's lines and add new streams at the end (§8).
+- A hold, a resume, a connected-line update or a session refresh that finds another re-INVITE in flight waits
+  for its turn instead of being lost; a 491 is retried for every purpose (RFC 3261 §14.1); a refused session
+  refresh gets one more attempt before the session may expire (RFC 4028 §10).
+- The core, `res_config_pgsql.so`, `res_config_sqlite3.so` and `chan_sofia.so` change together: install the
+  four, the core first. See [[Chan-Sofia]] (*Realtime*, *SIP Protocol Coverage*) and `CHANGES`.
+
 ## What is new in 1.9.21
 
 **`[general] t38pt_udptl` applies to every peer, as in `chan_sip`.**
