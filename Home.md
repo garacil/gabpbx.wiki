@@ -45,6 +45,15 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
+## What is new in 1.9.18
+
+**push_log stays bounded.** chan_sofia now purges its `push_log` table by itself, whatever
+`push_sender` says: every night at `push_log_purge_time` (default 04:00, local time) it removes
+the rows older than `push_log_retention` days (default 7; 0 keeps them all), on its own database
+lane and in steps of at most one day of rows. A failed night is reported and tried again the next
+one; `sip show push` shows the plan. `res_config_sqlite3`'s realtime delete now takes an operator
+in the field name. See [[Chan-Sofia]] and `CHANGES`.
+
 ## What is new in 1.9.17
 
 **A stop is never lost.** `systemctl stop gabpbx` could hang until systemd killed the process 20 s

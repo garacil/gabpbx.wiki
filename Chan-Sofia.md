@@ -2450,13 +2450,25 @@ push_sender=native       ; 1.8.1: native | script — which transport sends the
                          ; notifications (reload-safe, so switching is a live A/B)
 push_reregister=yes      ; 1.9.16: silent re-register push before a registration ends
 push_reregister_lead=120 ; 1.9.16: seconds before the end (30..600), plus 0-59 s per device
+push_log_retention=7     ; 1.9.18: days push_log keeps its rows (0 = keep them all; 0..3650)
+push_log_purge_time=04:00 ; 1.9.18: local time of the nightly push_log purge (HH:MM)
 ```
 
 Create the two tables once at deploy (`push_tokens` keyed on `(peer, device_id)` with
 token/platform/type/instance/timestamps/fail_count columns; `push_log` as an event
 journal) and enable SQLite WAL on the file so operator reads never block the driver.
 From 1.9.16 the driver reads `push_log` by time once per start: an index keeps that cheap
-on a busy box (`CREATE INDEX IF NOT EXISTS push_log_ts ON push_log(ts);`).
+on a busy box (`CREATE INDEX IF NOT EXISTS push_log_ts ON push_log(ts);`, run as the user
+gabpbx runs as, so the WAL files keep their owner).
+From 1.9.18 the driver also keeps `push_log` bounded, whatever `push_sender` says: every night
+at `push_log_purge_time` (local time) it removes the rows older than `push_log_retention` days,
+on its own database lane. One step removes at most one day of rows, counted from the oldest
+one left, and the next step follows 5 s later, so a long backlog (the first night, a lowered
+retention) never holds the database for long; one line at verbose 3 sums up the night. The
+engine's delete must take an operator in the field name (`ts <`), as `res_config_sqlite3`
+does from 1.9.18; with an engine that refuses it the purge logs once and stays off. The token
+table is not touched by it (a token goes when the push service rejects it, or after
+`push_token_ttl_days` without a REGISTER). `sip show push` shows the retention and the next run.
 The sender scripts live in `push_scripts` with their APNs `.p8` auth key and FCM
 service-account JSON beside them (mode 0600); from 1.9.13 the script sender also uses
 `send_push_cancel.py` (see the `call_cancel` paragraph above). `push=no` on a peer opts it out.
