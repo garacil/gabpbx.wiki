@@ -63,7 +63,7 @@ intended as a deployment-planning baseline, not a benchmark.
 | `sofia_thread` (`sofia_thread_func` calling `su_root_run`) | NUA event loop. All inbound and outbound SIP traffic — INVITE, REGISTER, OPTIONS, NOTIFY, PRACK, BYE, CANCEL — is dispatched here. Sofia-SIP's `tport_*` layer multiplexes UDP, TCP, TLS, WS and WSS sockets on the same loop. |
 | `sofia_sched` (`ast_sched_thread_create`) | Managed scheduler thread for timed callbacks: T.38 5-second reINVITE abort, REFER transferer-leg BYE defer (32 s safety net), qualify retry. |
 | `sofia_reg_thread` (`sofia_reg_thread_func`) | Outbound REGISTER refresh when `chan_sofia` acts as a UAC against upstream providers. |
-| `sofia_qualify_tid` (`sofia_qualify_thread`) | Periodic OPTIONS keepalive scheduling. |
+| `sofia_qualify_tid` (`sofia_qualify_thread`) | Periodic OPTIONS keepalive scheduling: a registered peer at its binding, a static `host=` peer at the address its INVITE goes to (a static peer whose probe got no answer at all is refused calls with `CHANUNAVAIL` until it answers again). |
 
 There are no per-peer, per-call, per-contact or per-connection thread
 creations anywhere else in `chan_sofia`. `grep -nE 'ast_pthread_create|pthread_create'`

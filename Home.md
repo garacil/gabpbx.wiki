@@ -45,6 +45,17 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
+## What is new in 1.9.19
+
+**Static trunks are qualified, and a multihomed host sends from the right address.** A peer with a
+fixed `host=` and `qualify=yes` was never probed and stayed `UNKNOWN`; now, as with `chan_sip`, it is
+probed at the address its INVITE goes to, and a call to one whose probe got no answer at all is
+refused at once (`CHANUNAVAIL`) so the dialplan moves on; a late answer, an `outboundproxy` or a
+`408`/`503` from the far end never refuses a call. The Sofia-SIP library moves to `v2.0.5`: on a host
+with several addresses (a VPN tunnel, a second network) every request now leaves from the address the
+route picks, as with `chan_sip`, instead of the first local address. See [[Build-and-Installation]]
+and `CHANGES`.
+
 ## What is new in 1.9.18
 
 **push_log stays bounded.** chan_sofia now purges its `push_log` table by itself, whatever
