@@ -2693,6 +2693,18 @@ t38pt_usertpsource=no
 t38_maxdatagram=-1
 ```
 
+`t38pt_udptl` and `t38pt_usertpsource` set in `[general]` are the default of every
+peer, from the file or realtime, as in `chan_sip`. A peer's own key overrides them,
+and an empty realtime column keeps the default. To accept T.38 from every peer:
+
+```ini
+[general]
+t38pt_udptl = yes,redundancy
+```
+
+Realtime peers already loaded keep their values until they are loaded again or GABPBX
+restarts (`sip reload` skips them).
+
 T.38 is negotiated as with `chan_sip`:
 
 - **A peer's T.38 offer** (a re-INVITE with a live `m=image`):

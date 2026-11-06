@@ -45,6 +45,15 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
+## What is new in 1.9.21
+
+**`[general] t38pt_udptl` applies to every peer, as in `chan_sip`.**
+- Before, chan_sofia read `t38pt_udptl` and `t38pt_usertpsource` only per peer, so the key in `[general]` did nothing.
+- Now it is the default of every peer, from the file or realtime; a peer's own key overrides it, and an empty
+  realtime column keeps the default.
+- With the 1.9.20 T.38 negotiation, one `t38pt_udptl = yes,redundancy` in `[general]` accepts T.38 from every peer.
+- See [[Chan-Sofia]] (*Fax And T.38*) and `CHANGES`.
+
 ## What is new in 1.9.20
 
 **Several phones on one BLF, T.38 negotiated like `chan_sip`, directmedia never loses a move.**
