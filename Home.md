@@ -45,6 +45,18 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
+## What is new in 1.9.23
+
+**An iPhone can be pushed even when its connection is up (`push_voip_live`, off by default).**
+- iOS suspends an app in the background while its socket stays open, so the INVITE waits unread and the phone does
+  not ring. With `[general] push_voip_live = yes` a device with an APNs VoIP token gets the VoIP push besides its
+  INVITE, with the INVITE's Call-ID (RFC 8599 §5.6.2: push unless the proxy knows the UA is awake). Android devices
+  with a live binding are not pushed.
+- A refusal from that iPhone ends the call at once; if its flow was dead, the call waits up to `push_wait` for it to
+  come back on a new connection.
+- Turn it on when the app in use handles a push whose CallKit entry the INVITE already made. See [[Chan-Sofia]] and
+  `CHANGES`.
+
 ## What is new in 1.9.22
 
 **503 when the account database is down, SDP lines kept across re-INVITEs, re-INVITEs never lost.**
