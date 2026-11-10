@@ -45,6 +45,16 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
+## What is new in 1.9.24
+
+**An inbound call from a phone behind NAT is no longer cut at its first session refresh.**
+- When such a phone does not do session timers, GABPBX refreshes the session at half its interval (30 minutes with
+  the default 3600 s). The SIP stack sent that refresh, and the BYE after it failed (RFC 4028 §10), to the phone's
+  private Contact, so the call ended there.
+- Every request of such a dialog now goes to the address the INVITE came from, over its transport, as `chan_sip` does
+  with `nat=` (peers with `nat=force_rport`/`comedia`, or WS/WSS; an INVITE straight from the device). A call through a
+  proxy is unchanged. Only `chan_sofia.so` changes. See `CHANGES`.
+
 ## What is new in 1.9.23
 
 **An iPhone can be pushed even when its connection is up (`push_voip_live`, off by default).**
