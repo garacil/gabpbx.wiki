@@ -54,8 +54,9 @@ swap, and **[[Security]]** for the hardening posture.
 - With `hold`, such a device is pushed and gets the INVITE on the binding of the REGISTER the push
   triggers, with the push's Call-ID. A device that cannot be pushed still gets the INVITE at once.
 - Both options default to `no`, so behaviour is unchanged unless configured.
-- `push_hold_exclude` names devices whose pushes never wake them, such as an iOS app on a Mac.
-  `sip push purge <peer> <device-id>` forgets one stored token. See [[Chan-Sofia]].
+- A device that registers with `X-Device-ID` but without a push token asks for no push (RFC 8599 §5.6.1),
+  as an iOS app running on a Mac does: its stored token is forgotten, and its INVITE goes at once on its
+  connection. `sip push purge <peer> <device-id>` forgets one stored token by hand. See [[Chan-Sofia]].
 
 ## What is new in 1.9.24
 

@@ -2453,16 +2453,20 @@ A held device never ends up without the call. It gets the INVITE on its binding 
 - it was pushed less than `push_min_interval` ago, unless a `call_cancel` went out since;
 - no push can go out.
 
-A device whose pushes never wake it can be named in `push_hold_exclude`, a list of
-`X-Device-ID` or `+sip.instance` values. Example: an iOS app running on a Mac, whose VoIP
-pushes macOS drops.
-- Format: commas or blanks; `urn:uuid:`, angle brackets and double quotes optional; several
-  lines add up.
-- A listed device is never held: its INVITE goes at once on its live binding.
-- `sip show push` prints the list as `hold_exclude=`.
+A device asks for push only while its REGISTERs carry a token (RFC 8599 §5.6.1: a REGISTER
+without push parameters gets the normal SIP procedures).
+- A REGISTER with `X-Device-ID` and no `X-Push-Token` forgets the token stored for that
+  device, in the cache and in the database (`push_log` event `no_push`).
+- The device is then neither pushed nor held: its INVITE goes at once on its live binding,
+  as RFC 8599 §5.6.2 lets the proxy do for a UA that does not use push.
+- A later REGISTER with a token stores it again. A REGISTER without `X-Device-ID` (a desk
+  phone, a trunk) changes nothing.
+
+This covers an app that cannot be woken by push, such as an iOS app running on a Mac,
+whose VoIP pushes macOS drops, as long as it registers without a token.
 
 `sip push purge <peer> <device-id>` forgets one stored token, in the cache and in the
-database, for an app that stopped sending push headers without unregistering them.
+database, when an operator knows it is useless.
 
 **Stopping an Android card the call never reaches (1.9.13).** On Android the call push puts the
 incoming-call card on screen by itself. If the app never manages to send its wake REGISTER
@@ -2534,8 +2538,6 @@ push_reregister=yes      ; 1.9.16: silent re-register push before a registration
 push_reregister_lead=120 ; 1.9.16: seconds before the end (30..600), plus 0-59 s per device
 push_log_retention=7     ; 1.9.18: days push_log keeps its rows (0 = keep them all; 0..3650)
 push_log_purge_time=04:00 ; 1.9.18: local time of the nightly push_log purge (HH:MM)
-push_hold_exclude=       ; main: X-Device-ID / +sip.instance never held (list it before the
-                         ; push_*_live lines, so a reload never holds a listed device)
 push_voip_live=no        ; 1.9.23: no | yes | hold (main) for an APNs VoIP device with a live binding
 push_fcm_live=no         ; main: no | yes | hold for an FCM device with a live binding
 ```
@@ -2566,7 +2568,8 @@ service-account JSON beside them (mode 0600); from 1.9.13 the script sender also
 wins and `swap_fail` for an immediate post-swap failure; 1.9.13 adds `cancel` for each
 `call_cancel` sent, and `sent`/`renotify` when a waiting call is pushed to a cancelled device; 1.9.16 adds `sent` with
 Call-ID `reregister` for a re-register push, `orphaned`/`restart` for a parked call a restart cut, and `unparked`/`ended`
-when an assisted call ends; `purged` marks a token removed with `sip push purge`) and logged as `Sofia PUSH:`
+when an assisted call ends; `purged` marks a token removed with `sip push purge`, `no_push` one forgotten because the
+device registered without one) and logged as `Sofia PUSH:`
 driver lines; `sip show push` also reports the guard window (`noresponse=4s`).
 
 **The re-register push, scheduled from the stored tokens (1.9.16).** A phone app that the
