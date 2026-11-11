@@ -45,6 +45,18 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
+## On main after 1.9.24 (not in a release yet)
+
+**A phone whose connection is up can be pushed first, and its INVITE held until it registers
+(`push_voip_live` / `push_fcm_live = hold`, RFC 8599 §5.6.2).**
+- Some phones keep their socket open while they cannot ring: an Android app with the screen off,
+  or an iOS app frozen on a socket the NAT dropped.
+- With `hold`, such a device is pushed and gets the INVITE on the binding of the REGISTER the push
+  triggers, with the push's Call-ID. A device that cannot be pushed still gets the INVITE at once.
+- Both options default to `no`, so behaviour is unchanged unless configured.
+- `push_hold_exclude` names devices whose pushes never wake them, such as an iOS app on a Mac.
+  `sip push purge <peer> <device-id>` forgets one stored token. See [[Chan-Sofia]].
+
 ## What is new in 1.9.24
 
 **An inbound call from a phone behind NAT is no longer cut at its first session refresh.**
