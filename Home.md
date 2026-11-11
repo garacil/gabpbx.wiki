@@ -64,6 +64,14 @@ swap, and **[[Security]]** for the hardening posture.
   phone's own credentials got 403, and its address was soon blacklisted with every phone behind it.
 - The account is now the `From` user, as in `chan_sip` (RFC 3842 sections 3.7 and 3.12).
 
+**A REGISTER whose digest `uri=` and Request-URI differ only by a port is accepted (chan_sofia).**
+- PBXs that register to a non-default port answer a stale-nonce `401` with `REGISTER sip:pbx.example.com`
+  and `uri="sip:pbx.example.com:5080"`.
+- chan_sofia answered `400` and counted it toward the blacklist. The PBX stopped registering, and the
+  address of several PBXs behind it was soon blocked.
+- For a `REGISTER`, a port on one side only is no longer a mismatch (RFC 3261 sections 10.2 and 22.4).
+  Scheme, user and host still have to agree, and other methods keep the full comparison.
+
 ## What is new in 1.9.24
 
 **An inbound call from a phone behind NAT is no longer cut at its first session refresh.**

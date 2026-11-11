@@ -1551,6 +1551,11 @@ Implemented behavior:
   gets the same answer for an existing and a non-existent account
 - configurable algorithm offer (`auth_algorithms`, see below)
 - anti-downgrade verification (only an offered algorithm is accepted)
+- the digest `uri=` must name the same scheme, user, host and port as the Request-URI, or the request
+  gets `400`. For a `REGISTER`, a port on one side only is accepted: its Request-URI names only the
+  registrar's domain (RFC 3261 section 10.2), and in SIP the two need not be equivalent (section
+  22.4, item 6). Some PBXs that register to a non-default port answer a challenge with
+  `REGISTER sip:pbx.example.com` and `uri="sip:pbx.example.com:5080"`. Two different ports still get `400`
 - one answer for every request that cannot authenticate, whatever the name: a name that is not an
   account, an address the account's `deny`/`permit` refuses, a `REGISTER` for a non-dynamic account
   and a wrong password all get `401` with a challenge when they carry no credentials (RFC 3261
