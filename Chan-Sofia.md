@@ -2136,7 +2136,14 @@ mailbox=100@default
 
 Current behavior:
 
-- `message-summary` (MWI) SUBSCRIBE is handled.
+- `message-summary` (MWI) SUBSCRIBE is handled. The subscriber is the account in
+  the `From` user part, as in `chan_sip`. The request is authenticated with that
+  account's credentials, and the subscription reports that account's mailbox.
+  The Request-URI may be an alias such as the voicemail access number
+  (`sip:*97@pbx.example.com`, what phones set to "subscribe MWI to voice mail"
+  send) or have no user part (RFC 3842 section 3.12). The NOTIFY body names the
+  account in `Message-Account`. A `From` that is not an account is answered as a
+  wrong password, and counts toward the blacklist.
 - `presence` / `dialog` / `dialog-info` (BLF) SUBSCRIBE is handled — see
   *Presence and BLF* below.
 - `allowsubscribe=no` rejects SUBSCRIBE by policy (global if no peer allows it,

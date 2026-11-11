@@ -58,6 +58,12 @@ swap, and **[[Security]]** for the hardening posture.
   as an iOS app running on a Mac does: its stored token is forgotten, and its INVITE goes at once on its
   connection. `sip push purge <peer> <device-id>` forgets one stored token by hand. See [[Chan-Sofia]].
 
+**An MWI SUBSCRIBE to the voicemail number is accepted (chan_sofia).**
+- A phone set to subscribe MWI to the voicemail number sends `SUBSCRIBE sip:*97@…` from its own account.
+- chan_sofia used to look up the account by the `To` user, `*97`, and answer it as a wrong password. The
+  phone's own credentials got 403, and its address was soon blacklisted with every phone behind it.
+- The account is now the `From` user, as in `chan_sip` (RFC 3842 sections 3.7 and 3.12).
+
 ## What is new in 1.9.24
 
 **An inbound call from a phone behind NAT is no longer cut at its first session refresh.**
