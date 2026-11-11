@@ -72,6 +72,20 @@ swap, and **[[Security]]** for the hardening posture.
 - For a `REGISTER`, a port on one side only is no longer a mismatch (RFC 3261 sections 10.2 and 22.4).
   Scheme, user and host still have to agree, and other methods keep the full comparison.
 
+**Outgoing INVITEs carry the registered Contact parameters and our port in the `From`, as in `chan_sip` (chan_sofia).**
+- A 3CX trunk registered to a non-default port answered `403 "Caller is not identified"` to a call to
+  `SIP/<peer>`. It was accepted once the INVITE carried both of these, as `chan_sip` sends them.
+- A binding used to be stored as `sip:user@host:port`, dropping parameters such as `rinstance`.
+  - The Request-URI and the `To` of a call to `SIP/<peer>` now carry them (RFC 3261 section 16.6), except
+    `transport` (taken from the real transport) and `maddr`.
+  - The `200` to a REGISTER lists them too.
+  - A call to `SIP/<exten>@<peer>` carries none, as before.
+- The `To` of an outgoing INVITE now puts the URI in angle brackets, so its `;parameters` stay URI parameters
+  (RFC 3261 section 20.10).
+- The `From` is `sip:<user>@<host>[:<port>]`. The port is the one of `fromdomain=host:port`, or else ours, and
+  only when it is not the transport's standard port. `fromdomain=host:port` no longer comes out as
+  `[host:port]`.
+
 ## What is new in 1.9.24
 
 **An inbound call from a phone behind NAT is no longer cut at its first session refresh.**

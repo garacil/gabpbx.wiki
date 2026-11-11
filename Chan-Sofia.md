@@ -1146,7 +1146,17 @@ registrar rules:
   other contacts stay registered. A `Contact: *` with `Expires: 0` clears
   them all.
 - The `200 OK` echoes back each surviving binding with its own remaining
-  expiry.
+  expiry, and with the URI parameters its Contact carried.
+- A binding keeps the URI parameters of its Contact (`rinstance`, `line`,
+  RFC 8599 `pn-*`, ...). A call to `SIP/<peer>` is a request to the registered
+  Contact, so its Request-URI and its `To` carry them (RFC 3261 section 16.6),
+  as in `chan_sip`. `transport` is the exception: it is taken from the transport
+  the device really uses. `maddr` is also left out, because it would route the
+  request away from the binding. A call to `SIP/<exten>@<peer>` names another
+  user and carries none, as in `chan_sip`. A 3CX trunk answered `403` with
+  "Caller is not identified" until the INVITE carried both its registered
+  `rinstance` and our port in the `From` (see *Identity Headers*), as `chan_sip`
+  sends them.
 - The peer's own address (the one `qualify` probes, the NAT next hop and the
   realtime row) follows a binding that stays when a device leaves — its
   `expires=0`, its expiry or its closed TCP/WebSocket flow — preferring a binding
@@ -1925,6 +1935,15 @@ Concepts:
 - `sendrpid=rpid` emits Remote-Party-ID.
 - `trustrpid=yes` trusts inbound PAI/RPID from trusted peers.
 - `usereqphone=yes` can append `;user=phone` for numeric SIP users.
+- The `From` of an outgoing INVITE is `sip:<user>@<host>[:<port>]`, as in `chan_sip`:
+  - The host is `fromdomain`, or else our address.
+  - The port is the one of `fromdomain=host:port`, or else ours. It is written only when it
+    is not the standard port of the transport (5061 for TLS, 5060 otherwise). This also
+    applies after `anonymous.invalid`.
+  - PAI/RPID never carry the port.
+  - A 3CX trunk registered to a non-default port answered `403` with "Caller is not
+    identified" until the INVITE carried both this port and the parameters of its
+    registered Contact (see *Per-Contact registration*).
 - `callingpres` sets the presentation of calls coming **from** the peer when no trusted
   PAI/RPID set one, as in `chan_sip`. On a call **to** a peer, the `From`, PAI/RPID and push
   follow the caller's own presentation (the connected line): a hidden caller goes out as
