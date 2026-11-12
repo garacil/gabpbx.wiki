@@ -149,7 +149,7 @@ pkg-config --modversion sofia-sip-ua
 The expected Sofia-SIP package version from the validated Debian 13 build was:
 
 ```text
-2.0.5
+2.1.1
 ```
 
 Build and install GABPBX:
@@ -238,18 +238,18 @@ lsofia-sip-ua
 ### Install Sofia-SIP From Source
 
 `chan_sofia` builds against Sofia-SIP's NUA API, which is not a distro package.
-GABPBX is built and tested against **[Sofia-SIP v2.0.5](https://github.com/garacil/sofia-sip/releases/tag/v2.0.5)**,
+GABPBX is built and tested against **[Sofia-SIP v2.1.1](https://github.com/garacil/sofia-sip/releases/tag/v2.1.1)**,
 published in [garacil/sofia-sip](https://github.com/garacil/sofia-sip) (a fork of
-[freeswitch/sofia-sip](https://github.com/freeswitch/sofia-sip)) — a **warning-clean build** of Sofia-SIP 2.0.5
+[freeswitch/sofia-sip](https://github.com/freeswitch/sofia-sip)) — a **warning-clean build** of Sofia-SIP 2.1.1
 that compiles absolutely clean on GCC 14 and OpenSSL 3 (zero warnings, no ABI change, soname `0.6.0`) and, on a host with
 several addresses, sends each new request from the address the route picks, as `chan_sip` does.
-Download and compile **that release** into `/usr/local` (`pkg-config --modversion sofia-sip-ua` reports `2.0.5`):
+Download and compile **that release** into `/usr/local` (`pkg-config --modversion sofia-sip-ua` reports `2.1.1`):
 
 ```sh
-# download the v2.0.5 release source and build it
-wget https://github.com/garacil/sofia-sip/archive/refs/tags/v2.0.5.tar.gz
-tar xzf v2.0.5.tar.gz
-cd sofia-sip-2.0.5
+# download the v2.1.1 release source and build it
+wget https://github.com/garacil/sofia-sip/archive/refs/tags/v2.1.1.tar.gz
+tar xzf v2.1.1.tar.gz
+cd sofia-sip-2.1.1
 ./autogen.sh             # generate ./configure (the release source ships without it; ./bootstrap.sh also works)
 ./configure --prefix=/usr/local
 make
@@ -262,7 +262,7 @@ Or fetch the same release with git, if you prefer:
 ```sh
 git clone https://github.com/garacil/sofia-sip.git
 cd sofia-sip
-git checkout v2.0.5  # the release chan_sofia is built + tested against (warning-clean on GCC 14 / OpenSSL 3)
+git checkout v2.1.1  # the release chan_sofia is built + tested against (warning-clean on GCC 14 / OpenSSL 3)
 ./autogen.sh             # generate ./configure on a fresh clone (./bootstrap.sh also works)
 ./configure --prefix=/usr/local
 make && make install && ldconfig

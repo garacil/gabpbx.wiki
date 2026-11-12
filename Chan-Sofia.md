@@ -854,6 +854,48 @@ wssbindaddr=0.0.0.0
 wssbindport=7443
 ```
 
+### Listening addresses, interfaces and IPv6 (1.9.25, Sofia-SIP 2.1.x)
+
+What a listener listens on follows the network as it changes, with no restart:
+
+| Setting | Listens on |
+| --- | --- |
+| `bindaddr=0.0.0.0` | every IPv4 address of the host, one socket per transport on the wildcard address |
+| `bindaddr=::` (also `[::]`, `*`, empty) | every IPv4 and IPv6 address (as `chan_sip`'s `bindaddr=::`) |
+| `bindaddr=192.0.2.1` / `bindaddr=2001:db8::1` | that address only, bound even before the host has it |
+| `bindinterface=eth0,tun0` | only what arrives on those interfaces, matched by name each time |
+
+- An interface created later, a second address on an interface, an address that changes, or several tunnels sharing
+  a local address are served as soon as they are there.
+- A response leaves from the address its request arrived on (RFC 3581 §4). A request to a registered device leaves
+  from the address the device registered to, else from the one the routing table picks; its `Via` names it.
+- `tlsbindaddr`, `wsbindaddr` and `wssbindaddr` take the same values for their own listener.
+- `bindinterface` is for the UDP+TCP listener and the default of the others; `tlsbindinterface`, `wsbindinterface`
+  and `wssbindinterface` set one listener apart, and `any` lifts the restriction. What the host sends to itself
+  arrives on `lo`. A changed key needs a restart (`sip reload` refuses it); `sip show settings` shows
+  "Bind Interface". With a Sofia-SIP older than 2.1.0 an ERROR says the listeners are not restricted.
+
+**IPv6 with `bindaddr=::`:**
+- Registration, qualify and calls work over IPv6 on the five transports; a peer with `host=2001:db8::5` is qualified,
+  called and matched by that address.
+- Media sockets take both families; each leg gets the SDP of its own family (`c=IN IP6 2001:db8::1`), and the PBX
+  relays media between an IPv4 leg and an IPv6 leg.
+- `externaddr`/`externip`/`externhost` are not applied to IPv6 peers; `media_address` is one address for every
+  call, so leave it unset on a box that serves both families.
+- **Access lists:** as in `chan_sip`, IPv6 rules apply only to IPv6 addresses and IPv4 rules only to IPv4 ones. An
+  account with only IPv4 rules accepts any IPv6 source. Before enabling IPv6, add an IPv6 rule to each list that must
+  stay closed, for example `deny=0.0.0.0/0.0.0.0`, `deny=::/0`, `permit=192.0.2.0/24`, `permit=2001:db8:5::/48`.
+- The blacklist counts an IPv6 source under its own address.
+
+```ini
+[general]
+bindaddr=::
+bindport=5060
+tlsbindaddr=::
+tlsbindport=5061
+;bindinterface=eth0,lo
+```
+
 ### TCP And TLS Listener Configuration
 
 `chan_sofia` uses Sofia-SIP transport binding directly:

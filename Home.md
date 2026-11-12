@@ -45,7 +45,23 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
-## On main after 1.9.24 (not in a release yet)
+## What is new in 1.9.25
+
+Install Sofia-SIP `v2.1.1` first; then `chan_sofia.so` and `gabpbx` change. See `CHANGES`.
+
+**The listeners follow the network as it changes (Sofia-SIP 2.1.x).**
+- With `bindaddr=0.0.0.0` there is one socket per transport, bound to the wildcard address. An interface created
+  later, a second address on an interface, an address that changes, or tunnels that share a local address are
+  served at once, with no restart.
+- A response leaves from the address its request was sent to (RFC 3581 §4). A request to a registered device leaves
+  from the address the device registered to, and its `Via` names it.
+- `bindinterface=eth0[,tun0]` takes only what arrives on the named interfaces, matched by name each time. See
+  [[Chan-Sofia]].
+
+**IPv6.** `bindaddr=::` serves IPv4 and IPv6 together, as in `chan_sip`, over UDP, TCP, TLS, WS and WSS, with media
+relayed between an IPv4 leg and an IPv6 leg. With `bindaddr=0.0.0.0` nothing changes. IPv4 access rules never apply
+to IPv6 sources: add `deny=::/0` where a list must stay closed. The core now applies every rule of a list that mixes
+IPv4 and IPv6 rules (only the first rule's family was applied).
 
 **A phone whose connection is up can be pushed first, and its INVITE held until it registers
 (`push_voip_live` / `push_fcm_live = hold`, RFC 8599 §5.6.2).**
