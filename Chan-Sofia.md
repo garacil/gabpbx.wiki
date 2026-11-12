@@ -1890,6 +1890,36 @@ translator and runtime CLI:
 *CLI> opus show
 ```
 
+### Which audio codec a call uses (1.9.26)
+
+`allow=` / `disallow=` are the codecs of an account, for the calls it receives **and** the calls it places: an INVITE
+from it that offers none of them gets `488`. An account without them has the list of `[general]`, and so has a call
+that matches no account (as `chan_sip`).
+
+- **A call the PBX places** (the called leg) offers the account's codecs in the order of its `allow=` lines.
+- **A call the PBX receives**, on a leg that is not WebRTC:
+  - its codec is the first one of the caller's offer that the account allows: the order is the caller's, `allow=`
+    only says what is acceptable (RFC 3264 §6.1);
+  - the answer names that one codec and `telephone-event`, and so does every later SDP on that leg (RFC 3264 §6.1 and
+    §10.2: a channel takes one codec at a time, and an answer must list only what will be accepted); a hold or a
+    re-INVITE that still lists the codec keeps it.
+- **The caller follows the called leg**, so that nothing is transcoded. When the called leg answers on another codec
+  that the caller also offered and its account allows:
+  - a caller not answered yet is answered with that codec;
+  - a caller already answered (an IVR, a queue, a `183` with SDP) gets one re-INVITE that offers it (RFC 3264 §8.3.2).
+    Refused, the call goes on transcoded and that codec is not offered again; a `491` is retried (RFC 3261 §14.1).
+
+  A caller that offered one codec only (most carriers) is never re-INVITEd. Two inbound legs bridged together do not
+  follow each other; nothing changes during T.38 or while the media go direct.
+- If the two legs end on different codecs, the PBX transcodes. The RTP bridge joins two legs only when they use the
+  same codec.
+
+**WebRTC legs** are not part of this: they are answered with every common codec in the order of `allow=`, they never
+follow, and the PBX transcodes when the other leg uses another codec. For Opus end to end between softphones put
+`opus` first in the `allow=` of those accounts.
+
+`preferred_codec_only` now only narrows the offers the PBX sends and the answers of WebRTC legs.
+
 ### DTMF handling (`dtmfmode`, chan_sip parity)
 
 `dtmfmode` selects how DTMF digits are carried, and `chan_sofia` follows

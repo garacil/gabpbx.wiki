@@ -45,6 +45,23 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
+## What is new in 1.9.26
+
+Only `chan_sofia.so` changes (the core gets the new version string). See `CHANGES`.
+
+**One audio codec per inbound leg.** On an inbound leg that is not WebRTC the codec is the first one of the caller's
+offer that the account allows (RFC 3264 §6.1), and every SDP of that leg names only that codec. Before, the answer
+listed every common codec and the PBX could send in any of them: a prompt stored in Opus went out as Opus to a caller
+that had chosen G.711, which dropped it.
+
+**Less transcoding.** When the called leg answers on another codec that the caller also offered, a caller not yet
+answered is answered with that codec, and a caller already answered (IVR, queue, early media) gets one re-INVITE to
+it. Refused, the call goes on transcoded. WebRTC legs are answered as before.
+
+**An account's `allow=` limits the calls it places too**, as in `chan_sip`; an account without `allow=` has the list
+of `[general]`. Check accounts whose devices offer only a codec missing from their `allow=`: they now get `488`.
+See [[Chan-Sofia]], "Which audio codec a call uses".
+
 ## What is new in 1.9.25
 
 Install Sofia-SIP `v2.1.1` first; then `chan_sofia.so` and `gabpbx` change. See `CHANGES`.
