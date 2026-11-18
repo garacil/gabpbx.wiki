@@ -53,8 +53,11 @@ caller's own presentation (1.9.10).
 - **`nat=force_rport,comedia`** — the standard setting for NATed phones; drives
   in-dialog routing to the registered source and overrides the SDP RTP remote
   with the real source.
-- **`insecure=invite`** — honored, and overridable by `force_invite_auth`,
-  which also raises an auditable `InsecureInviteBypass` AMI event.
+- **`insecure=invite`** — read, and it decides nothing: a call enters without a
+  digest from a valid address of its account (its static host and port, or its
+  registration), with or without it, and from any other address the digest is
+  asked. A trunk that sends from another port than `port=` needs
+  `insecure=port`. A `host=dynamic` account with no `secret` cannot register.
 
 ## DTMF parity
 

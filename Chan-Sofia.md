@@ -1580,7 +1580,7 @@ After a failure, the lookups of peers not in memory skip the backend for 2 s (or
 lookup took, up to 60 s). Accounts already in memory keep their normal answers. The realtime by-address
 lookup stops at the first step the backend could not answer (a weaker step must not stand in for it). An
 INVITE whose From account could not be read and that is matched only by its source address to a peer
-that is neither a trunk (`insecure=port`/`invite`) nor the exact address and port gets the `503` unless
+that is neither a trunk (`insecure=port`) nor the exact address and port gets the `503` unless
 the credentials are that peer's: another account behind the same address must not be checked against it.
 
 ## Authentication
@@ -1598,7 +1598,10 @@ Implemented behavior:
 - RFC 2069 fallback when the client omits `qop`
 - nonce TTL
 - stale nonce challenge
-- nonce-count replay protection
+- a nonce is good once: with `qop` its count must grow, without `qop` the next request that brings it gets `401`
+  with `stale=true` (RFC 7616 section 5.5). A REGISTER may repeat one only as the same REGISTER (same source,
+  Call-ID, Contact, Expires and headers) and while it only refreshes a registration that is there
+- the nonce is bound to the address it was given to
 - the nonce is bound to the realm and the method, never to the account name, so a replayed nonce
   gets the same answer for an existing and a non-existent account
 - configurable algorithm offer (`auth_algorithms`, see below)
@@ -1628,6 +1631,46 @@ force_invite_auth=no
 ```
 
 Security defaults should favor not revealing whether an account exists.
+
+### Who enters without a password
+
+There is nothing to configure. A request enters without a digest only from a **valid address** of its account (the
+real source of the packet, never what the request says):
+
+- its static host and port (`host=<address>`; `port=`, 5060 when not set). For a host given by name, the address it
+  resolves to and, for a call that names the account, any other address the name has;
+- a registration of a `host=dynamic` account that has not lapsed: the address and the port its REGISTER came from.
+  Every registered device counts;
+- any port of that address only with `insecure=port`; and, for a static account set to `transport=tcp`, `tls`,
+  `ws` or `wss`, a request that arrives over a connection;
+- or such an address of another account with the same `accountcode`;
+- after a restart, the registration stored for the account before it, until the device registers again.
+
+From a valid address no digest is asked, whether the account has a `secret` or not. Otherwise:
+
+| The request comes from | What happens |
+|---|---|
+| exactly the address of another account (a trunk, another PBX) | the call is that account's |
+| any other address, and the account has a `secret` | it answers its digest and enters |
+| any other address, and the account has no `secret` | the answers of a name that is not an account (`401`, `403`) |
+
+A call whose `From` names no `type=friend`/`user` account (a caller ID, or a `type=peer` account) is taken by its
+address: the account `From` names when it is at that address; else the account that has exactly that address; else
+the account that takes every port of it (`insecure=port`), unless the request claims to be an account that is at
+that address too; else the account named in the credentials or in `From`, with its digest; else an unknown caller.
+No account is taken for another one behind the same address.
+
+`insecure=invite` is read and decides nothing. `force_invite_auth=yes` asks every account that has a `secret` for
+its digest on every INVITE, also from its own address: an address can be forged over UDP by whoever knows it
+(RFC 7616 section 3.3). `SUBSCRIBE` and `MESSAGE`: an account with a `secret` answers its digest; one with no
+`secret` is taken only from a valid address.
+
+A `host=dynamic` account registers only with its `secret` (or `md5secret`). With neither, its REGISTER always gets
+the answers of a name that is not an account and counts for the blacklist, and the account has no address at all.
+
+A request that is refused, or given to the account whose address it is, writes a NOTICE
+(`source check: INVITE as '<account>' from <address>, <other account|foreign|unknown> address: ...`) and the
+`SourceCheck` manager event.
 
 ### Outbound Authentication (Trunks)
 
@@ -1745,8 +1788,8 @@ Current behavior:
 - Default lock threshold: 5 failures.
 - Counted failures: failed authentication or registration, and a guest INVITE (no peer matched) to
   an extension that does not exist in the default context, which is how a scanner probes
-  extensions. A call from a matched peer (it passed its ACL and digest auth, or is trusted by
-  address with `insecure=invite`) is never counted for a missing extension: the trunk gets its
+  extensions. A call from a matched peer (it passed its ACL and comes from a valid address of its
+  account, or answered its digest) is never counted for a missing extension: the trunk gets its
   `404` without banning its own address.
 - Data structure: `ao2_container`.
 - A locked IP's new requests are dropped before authentication, routing and the dialplan, but not
@@ -3320,7 +3363,9 @@ RegisterIntervalRejected
 RegextenOnQualifyTransition
 DnsManagerUpdate
 HintCreated
-InsecureInviteBypass
+SourceCheck
+RegisterNoSecret
+RegisterNewAddress
 SessionTimerRefresh
 T38FaxNegotiation
 ```
@@ -3330,17 +3375,17 @@ T38FaxNegotiation
 `RemoteAddr`, and `ChannelType`. The empty `Prefixes` field signals
 strict-anchor mode; a non-empty value reproduces the configured allowlist.
 
-`InsecureInviteBypass` carries `Peer`, `RemoteAddr`, and `ChannelType` and is
-the auditable surface for the `insecure=invite` auth-bypass path used by
-IP-validated SBC trunks and PSTN-DDI peers. The companion per-call verbose
-trace (`Sofia: INVITE auth bypassed per insecure=invite for peer '<name>'
-from <addr>`) is gated behind `sip set debug` so production runs silent;
-surface it on demand with `sip set debug on`, scope to a peer with `sip set
-debug peer <name>`, or to a source IP with `sip set debug ip <addr>`. The
-companion `LOG_NOTICE` for the rare `force_invite_auth=yes` override case
-(where global auth policy overrules a per-peer `insecure=invite`) is left at
-default log level — that's a security-relevant configuration transition that
-operators should see without enabling debug.
+`SourceCheck` carries `Peer`, `Method`, `Address`, `Transport`, `Verdict`
+(`other account`, `foreign` or `unknown`), `Owner`, `Action` and `UserAgent`: a
+request that was refused, answered `503`, or given to the account whose
+address it comes from (see "Who enters without a password"). `RegisterNoSecret`
+(`Peer`, `Address`, `Action`) is the REGISTER of a `host=dynamic` account that
+has no secret, refused; once an hour per account. `RegisterNewAddress` (`Peer`,
+`Address`, `KnownAddress`, `LiveBindings`, `UserAgent`) is a REGISTER that
+passed its authentication from an address none of the account's live
+registrations has. Each kind is limited to a burst of 30 and then one a second.
+The `InsecureInviteBypass` event no longer exists: `insecure=invite` decides
+nothing.
 
 Use AMI events for monitoring registration, transfer behavior, authentication
 failures, call limits, DNS changes and session timer refreshes.

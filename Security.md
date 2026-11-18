@@ -22,9 +22,14 @@ feature list is **[[Features]]**; the WebRTC trust model is detailed in
 - **Fail-closed challenges.** Under `alwaysauthreject`, an unknown peer gets a
   fresh-nonce, timing-equalized 401 indistinguishable from a known-peer bad
   password; `allowguest=no` returns 403 to an unknown caller rather than routing
-  it (toll-fraud) (`channels/chan_sofia.c:5471-5486`). `insecure=invite` is
-  overridable by `force_invite_auth`, which raises an auditable
-  `InsecureInviteBypass` AMI event (`channels/chan_sofia.c:5434-5455`).
+  it (toll-fraud) (`channels/chan_sofia.c:5471-5486`).
+- **A name is believed only with its password, or from its address.** A request
+  enters without a digest only from a valid address of its account (its static
+  host and port, or a registration that has not lapsed); from any other address
+  it answers its digest, or is refused if the account has no secret.
+  `insecure=invite` decides nothing, a `host=dynamic` account registers only
+  with its secret, and a nonce is good once. See [[Chan-Sofia]], "Who enters
+  without a password".
 
 ## Access control
 

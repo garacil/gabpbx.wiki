@@ -45,6 +45,48 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
+## On `main` after 1.9.26
+
+Not in a release yet. Only `chan_sofia.so` changes, and there is nothing to configure.
+
+**A request enters without a password only from a valid address of its account (chan_sofia).**
+- The `From` of an INVITE names its caller, and whoever sends the request writes it (RFC 3261 section 26.1.1). An
+  account with `insecure=invite`, or with no `secret`, was taken by that name alone, from any address, as in
+  `chan_sip`.
+- A request now enters without a digest only from a valid address of its account:
+  - the address and port of its static host, or of a registration that has not lapsed (every registered device
+    counts, not only the last one);
+  - any port of that address only with `insecure=port`;
+  - or such an address of another account with the same `accountcode`.
+- From the exact address of another account the call is that account's. From any other address an account that
+  has a `secret` answers its digest and enters (a device that moved, or whose NAT port changed); one with no
+  `secret` gets the answers of a name that is not an account.
+- This holds for every account. `insecure=invite` is read and decides nothing: a registered phone is no longer
+  challenged on every call from where it registered, and no account is taken by its name from elsewhere.
+  `force_invite_auth=yes` still asks every INVITE for a digest.
+- A call whose `From` is a caller ID is taken by its address: the account that has exactly that address, and
+  never any account that merely shares the IP. A phone that registers several accounts from one address and port
+  is the account its `From` names.
+- After a restart, the registration stored for an account counts until the device registers again.
+
+**A `host=dynamic` account registers only with its secret (chan_sofia).**
+- An account with neither `secret` nor `md5secret` registered with its name alone, as in `chan_sip`: anybody could
+  register as it and receive its calls. Its REGISTER now always gets the answers of a name that is not an account,
+  and counts for the blacklist. An account found by its address (`host=<address>`) needs no secret and never
+  registers.
+
+**A digest is good once (chan_sofia).**
+- A nonce was good for `nonce_ttl_seconds` for any number of requests: a captured REGISTER or INVITE could be sent
+  again, the REGISTER with another `Contact` (the digest does not cover it, RFC 3261 section 26.4.1).
+- A nonce now answers one request (RFC 7616 section 5.5); the next gets `401` with `stale=true` and the device
+  answers again by itself. The refresh a phone sends (the same REGISTER again) is accepted with no extra message.
+  The nonce is bound to the address it was given to. Answers with `qop` and without it are both accepted.
+
+Also: a REGISTER that passes its authentication from an address none of the account's live registrations has is
+logged (`REGISTER as '<account>' from a new address ...`), and the `permit`/`deny` rules of a realtime row are
+applied from the widest network to the most specific one, whatever the order of the columns.
+See [[Chan-Sofia]], "Who enters without a password".
+
 ## What is new in 1.9.26
 
 Only `chan_sofia.so` changes (the core gets the new version string). See `CHANGES`.
