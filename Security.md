@@ -26,7 +26,9 @@ feature list is **[[Features]]**; the WebRTC trust model is detailed in
 - **A name is believed only with its password, or from its address.** A request
   enters without a digest only from a valid address of its account (its static
   host and port, or a registration that has not lapsed); from any other address
-  it answers its digest, or is refused if the account has no secret.
+  a `host=dynamic` account answers its digest or is refused if it has no
+  secret, and an account with a static host is refused: its `secret` is never
+  used for a request that reaches the PBX.
   `insecure=invite` decides nothing, a `host=dynamic` account registers only
   with its secret, and a nonce is good once. See [[Chan-Sofia]], "Who enters
   without a password".

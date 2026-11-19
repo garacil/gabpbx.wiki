@@ -55,9 +55,18 @@ caller's own presentation (1.9.10).
   with the real source.
 - **`insecure=invite`** — read, and it decides nothing: a call enters without a
   digest from a valid address of its account (its static host and port, or its
-  registration), with or without it, and from any other address the digest is
-  asked. A trunk that sends from another port than `port=` needs
-  `insecure=port`. A `host=dynamic` account with no `secret` cannot register.
+  registration), with or without it; from any other address a `host=dynamic`
+  account is asked for its digest, and an account with a static host is
+  refused, whatever its `secret` (which only answers the challenge of its host
+  when the PBX calls it). A trunk that sends from another port than `port=`
+  needs `insecure=port`. A `host=dynamic` account with no `secret` cannot
+  register.
+- **`Dial(SIP/<host>)`, `Dial(SIP/<number>@<host>)` to a host that is no
+  peer** — `chan_sip` calls it as a host; `chan_sofia` refuses it: a call
+  always goes through a peer declared in `sofia.conf` or in the realtime table
+  (`Sofia: call to '<target>' refused: it is not a declared peer`, DIALSTATUS
+  `CHANUNAVAIL`). Declare the provider as a peer. `srvlookup` is read and
+  decides nothing.
 
 ## DTMF parity
 

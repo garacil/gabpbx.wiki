@@ -565,7 +565,6 @@ bindaddr=0.0.0.0
 bindport=5060
 allowguest=no
 realm=gabpbx
-srvlookup=yes
 
 [phone100]
 type=peer
@@ -588,6 +587,12 @@ Dialplan use remains compatible:
 ```ini
 exten => 100,1,Dial(SIP/phone100,30)
 ```
+
+A call always goes through a peer declared in `sofia.conf` or in the realtime
+table: `SIP/<peer>`, `SIP/<peer>/<number>` or `SIP/<number>@<peer>`. A target
+that names no peer (a host name, an address, `user:secret@host`) is refused and
+no INVITE leaves (`Sofia: call to '<target>' refused: it is not a declared
+peer`, DIALSTATUS `CHANUNAVAIL`); `chan_sip` would call it as a host.
 
 Some older comments or examples may refer to `SOFIA/...`; for the drop-in
 driver interface, prefer the public `SIP/...` technology.
@@ -1643,27 +1648,34 @@ real source of the packet, never what the request says):
   Every registered device counts;
 - any port of that address only with `insecure=port`; and, for a static account set to `transport=tcp`, `tls`,
   `ws` or `wss`, a request that arrives over a connection;
-- or such an address of another account with the same `accountcode`;
+- or, for a `host=dynamic` account, such an address of another account with the same `accountcode`;
 - after a restart, the registration stored for the account before it, until the device registers again.
 
-From a valid address no digest is asked, whether the account has a `secret` or not. Otherwise:
+`defaultip` is never an address of the account. From a valid address no digest is asked, whether the account has a
+`secret` or not. Otherwise:
 
 | The request comes from | What happens |
 |---|---|
 | exactly the address of another account (a trunk, another PBX) | the call is that account's |
-| any other address, and the account has a `secret` | it answers its digest and enters |
-| any other address, and the account has no `secret` | the answers of a name that is not an account (`401`, `403`) |
+| any other address, and the account is `host=dynamic` with a `secret` | it answers its digest and enters |
+| any other address, and the account is `host=dynamic` with no `secret` | the answers of a name that is not an account (`401`, `403`) |
+| any other address, and the account has a static host (`host=<address>` or `host=<name>`) | the answers of a name that is not an account (`401`, `403`), even with the right `secret` |
+
+The `secret` of an account with a static host is never used for a request that reaches the PBX: such an account is
+only ever at its host, and its address stands for it. Its `secret` is still used to answer the `401`/`407` of that
+host when the PBX calls it.
 
 A call whose `From` names no `type=friend`/`user` account (a caller ID, or a `type=peer` account) is taken by its
 address: the account `From` names when it is at that address; else the account that has exactly that address; else
 the account that takes every port of it (`insecure=port`), unless the request claims to be an account that is at
-that address too; else the account named in the credentials or in `From`, with its digest; else an unknown caller.
+that address too; else the `host=dynamic` account named in the credentials or in `From`, with its digest; else an
+unknown caller.
 No account is taken for another one behind the same address.
 
-`insecure=invite` is read and decides nothing. `force_invite_auth=yes` asks every account that has a `secret` for
-its digest on every INVITE, also from its own address: an address can be forged over UDP by whoever knows it
-(RFC 7616 section 3.3). `SUBSCRIBE` and `MESSAGE`: an account with a `secret` answers its digest; one with no
-`secret` is taken only from a valid address.
+`insecure=invite` is read and decides nothing. `force_invite_auth=yes` asks every `host=dynamic` account that has a
+`secret` for its digest on every INVITE, also from its own address: an address can be forged over UDP by whoever
+knows it (RFC 7616 section 3.3). `SUBSCRIBE` and `MESSAGE`: a `host=dynamic` account with a `secret` answers its
+digest; any other account is taken only from a valid address.
 
 A `host=dynamic` account registers only with its `secret` (or `md5secret`). With neither, its REGISTER always gets
 the answers of a name that is not an account and counts for the blacklist, and the account has no address at all.

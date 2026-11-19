@@ -57,10 +57,13 @@ Not in a release yet. Only `chan_sofia.so` changes, and there is nothing to conf
   - the address and port of its static host, or of a registration that has not lapsed (every registered device
     counts, not only the last one);
   - any port of that address only with `insecure=port`;
-  - or such an address of another account with the same `accountcode`.
-- From the exact address of another account the call is that account's. From any other address an account that
-  has a `secret` answers its digest and enters (a device that moved, or whose NAT port changed); one with no
-  `secret` gets the answers of a name that is not an account.
+  - or, for a `host=dynamic` account, such an address of another account with the same `accountcode`.
+- From the exact address of another account the call is that account's. From any other address a `host=dynamic`
+  account that has a `secret` answers its digest and enters (a device that moved, or whose NAT port changed); one
+  with no `secret` gets the answers of a name that is not an account.
+- An account with a static host (`host=<address>` or `host=<name>`) enters only from its host: its `secret` is never
+  used for a request that reaches the PBX, so from anywhere else even the right password is refused. It still
+  answers the challenge of that host when the PBX calls it.
 - This holds for every account. `insecure=invite` is read and decides nothing: a registered phone is no longer
   challenged on every call from where it registered, and no account is taken by its name from elsewhere.
   `force_invite_auth=yes` still asks every INVITE for a digest.
@@ -81,6 +84,15 @@ Not in a release yet. Only `chan_sofia.so` changes, and there is nothing to conf
 - A nonce now answers one request (RFC 7616 section 5.5); the next gets `401` with `stale=true` and the device
   answers again by itself. The refresh a phone sends (the same REGISTER again) is accepted with no extra message.
   The nonce is bound to the address it was given to. Answers with `qop` and without it are both accepted.
+
+**A call goes only to a declared peer (chan_sofia).**
+- A dial target that names no peer of `sofia.conf` or of the realtime table (a host name, an address,
+  `user:secret@host`) is refused and no INVITE leaves: `Sofia: call to '<target>' refused: it is not a declared
+  peer`, DIALSTATUS `CHANUNAVAIL` (`CONGESTION` when the realtime database did not answer). `chan_sip` calls such a
+  target as a host.
+
+**A `sip reload` with `sip_capture_address` set could abort the process (chan_sofia).** The capture settings were
+applied from two threads at once; they now go to the SIP stack's own thread only.
 
 Also: a REGISTER that passes its authentication from an address none of the account's live registrations has is
 logged (`REGISTER as '<account>' from a new address ...`), and the `permit`/`deny` rules of a realtime row are
