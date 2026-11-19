@@ -8,7 +8,7 @@ Project website: <https://gabpbx.org/> · en español: <https://gabpbx.org/es/>
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.9.14**; see *What is new* below for each release, and the
+The current release is **GABPBX 1.9.27**; see *What is new* below for each release, and the
 [GitHub releases](https://github.com/garacil/gabpbx/releases) for the binary packages. GABPBX completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
@@ -45,9 +45,10 @@ Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
 
-## On `main` after 1.9.26
+## What is new in 1.9.27
 
-Not in a release yet. Only `chan_sofia.so` changes, and there is nothing to configure.
+Only `chan_sofia.so` changes (the core gets the new version string), and there is nothing to configure. See
+`CHANGES`.
 
 **A request enters without a password only from a valid address of its account (chan_sofia).**
 - The `From` of an INVITE names its caller, and whoever sends the request writes it (RFC 3261 section 26.1.1). An
@@ -96,7 +97,8 @@ applied from two threads at once; they now go to the SIP stack's own thread only
 
 Also: a REGISTER that passes its authentication from an address none of the account's live registrations has is
 logged (`REGISTER as '<account>' from a new address ...`), and the `permit`/`deny` rules of a realtime row are
-applied from the widest network to the most specific one, whatever the order of the columns.
+applied from the widest network to the most specific one, whatever the order of the columns. The verbose line with
+the codec of every inbound leg is gone (the codec stays in `sip show history`).
 See [[Chan-Sofia]], "Who enters without a password".
 
 ## What is new in 1.9.26
