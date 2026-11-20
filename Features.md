@@ -222,9 +222,17 @@ per-peer `sip_outbound=`.
 
 ### Diversion (RFC 5806)
 Carries forwarding/redirection history outbound and parses it inbound into the
-channel's redirecting info, with a per-trunk forced-Diversion override.
-`sofia_add_diversion()` / `sofia_change_redirecting_info()` at
-`channels/chan_sofia.c:1766`.
+channel's redirecting info (number, display name and reason), with a per-trunk
+forced-Diversion override. `sofia_add_diversion()` at `channels/chan_sofia.c:17293`,
+`sofia_change_redirecting_info()` / `sofia_diversion_apply()` at
+`channels/chan_sofia.c:17724`.
+
+### Call forwarding set on the phone (300/301/302)
+A phone that answers an INVITE with a redirection has the call forwarded, as with
+`chan_sip` (RFC 3261 sections 8.1.3.4 and 21.3.1 to 21.3.3): the user part of the
+chosen `Contact` is dialed through the dialplan of the account that redirected,
+never at the host it names. `sofia_redirect_parse()` / `sofia_redirect_apply()` at
+`channels/chan_sofia.c:2589`; see [[Chan-Sofia]], "Call forwarding set on the phone".
 
 ### SIP history / call-event recording
 A per-call timeline of every SIP request and response for diagnostics, viewable
