@@ -731,7 +731,9 @@ Primary implemented call flows:
 
 A final error response to an outbound INVITE reaches the dialplan as it does with `chan_sip`:
 
-- `486`, `600`, `603` and a `3xx` (the redirect is not followed) give `DIALSTATUS=BUSY`.
+- `486`, `600`, `603` and a `3xx` give `DIALSTATUS=BUSY`. A `300`, `301` or `302` whose `Contact` names a
+  destination is first put on the channel as a call forward, so `Dial()` follows it (see "Call forwarding
+  set on the phone").
 - `400`, `410`, `480`, `482`, `500`, `502`, `503`, `504`, and a `401`/`407` that could not be
   answered, give `CONGESTION`.
 - A `484` hangs up with cause 28 when `allowoverlap=yes`, else 1; a `487` is a normal clearing.
@@ -2078,6 +2080,37 @@ Concepts:
   never hides a visible caller.
 
 Use `trustrpid=yes` only for trusted upstream systems or SBCs.
+
+### Call forwarding set on the phone (300/301/302, 1.9.28)
+
+A phone with call forwarding answers the INVITE with a redirection, usually `302 Moved Temporarily`, whose `Contact`
+is the new destination (RFC 3261 sections 8.1.3.4 and 21.3.1 to 21.3.3). The call is forwarded there, as with
+`chan_sip`. There is nothing to configure.
+
+- **The destination is the user part of the `Contact`,** called through the dialplan as
+  `Local/<user part>@<context>`, where `<context>` is the `context=` of the account that answered the redirection
+  (or `FORWARD_CONTEXT` when the dialplan sets it). The host of the `Contact` is never called: a call only goes to a
+  declared peer. What a phone may reach is what its context allows. `promiscredir` is read and unused.
+- **Which `Contact`:** only a `sip:` or `sips:` URI with a user part; with several, the highest `q`, the first among
+  equals. Parameters of the user part (`;phone-context=...`) are dropped and `%`-escapes decoded.
+- **Not followed** (the call ends as busy, as before): `305 Use Proxy` (its `Contact` is a proxy for the same call,
+  section 21.3.4); a `tel:` URI; a redirection without `Contact`; a user part that is empty, longer than an
+  extension, or that holds `/`, `@` or a character that is not printable ASCII (the dialing application would read
+  `technology/resource` or `extension@context`); a redirection of a re-INVITE; `Dial()` with option `i`.
+- **What the caller and the next leg see:** the caller gets `181 Call is being forwarded`; the forwarded call
+  carries a `Diversion`: the one of the redirection when the phone sent it (number, name and reason), else the
+  account that redirected, reason `unconditional`.
+- **Loops:** an extension already dialed in the call is not dialed again (`Skipping dialing interface ... already
+  been dialed`), so two phones forwarding to each other do not loop.
+- **Several phones on one account:** a redirection from one phone does not stop the others (only an answer or a
+  `6xx` acts at once, RFC 3261 section 16.7 step 5). The call is forwarded when no phone answered, none rejected
+  with a `6xx`, and the call ends with a `3xx` as its best response; while another phone is still ringing nothing
+  is forwarded.
+- **Log:** `Sofia: '<account>' answered 302: the call is forwarded to '<number>' (Contact host <host>)`, then the
+  dialing application's `Now forwarding ...`.
+
+The `Diversion` header of a request or a redirection is read with its display name and its `reason=` (RFC 5806
+section 4: the parameters follow the name-addr); only its first value, the latest diversion, is used.
 
 ### Forced Diversion on Forwarded Calls (`forceddiversion`)
 
@@ -3567,7 +3600,6 @@ Areas to continue:
 - Full outbound hold re-INVITE generation.
 - Dynamic outbound Allow header from `disallowed_methods`.
 - Compact SIP header emission if Sofia-SIP exposes a safe native control.
-- 3xx redirect behavior for `promiscredir`.
 - `autoframing` ptime/framesize behavior.
 - Exact `progressinband=no` state-machine parity.
 - Peer cache eviction behavior for `rtcachefriends=no` and `rtautoclear`.

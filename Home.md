@@ -8,7 +8,7 @@ Project website: <https://gabpbx.org/> · en español: <https://gabpbx.org/es/>
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.9.27**; see *What is new* below for each release, and the
+The current release is **GABPBX 1.9.28**; see *What is new* below for each release, and the
 [GitHub releases](https://github.com/garacil/gabpbx/releases) for the binary packages. GABPBX completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
@@ -44,6 +44,29 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.9.28
+
+Only `chan_sofia.so` changes (the core gets the new version string), and there is nothing to configure. See
+`CHANGES`.
+
+**Call forwarding set on the phone works (chan_sofia).**
+- A phone with call forwarding answers the INVITE with a redirection (usually `302 Moved Temporarily`) whose
+  `Contact` is the new destination. `chan_sofia` ended the call as busy, so the forwarded call never happened;
+  `chan_sip` follows it. Now it is followed too (RFC 3261 sections 8.1.3.4 and 21.3.1 to 21.3.3).
+- The user part of the `Contact` is called through the dialplan, in the context of the account that redirected
+  (`Local/<user part>@<context>`, or `FORWARD_CONTEXT`). The host of the `Contact` is never called: a call only goes
+  to a declared peer, and what a phone may reach is what its context allows. `promiscredir` is read and unused.
+- The caller gets `181 Call is being forwarded` and the forwarded call a `Diversion` header. Dial's option `i`, a
+  `305`, a `tel:` URI or a user part that cannot be an extension keep the old result (busy). An extension already
+  dialed in the call is not dialed again, so two phones forwarding to each other do not loop.
+- An account with several phones ringing at once: a redirection from one does not stop the others; it is followed
+  when the call ends with a `3xx` as its best response (RFC 3261 section 16.7).
+
+**The `Diversion` header is read with its display name and its reason (chan_sofia).** A `Diversion` with a quoted
+display name was ignored whole, and `reason=` was never read, so every redirection came out as `unconditional`
+(RFC 5806 section 4).
+See [[Chan-Sofia]], "Call forwarding set on the phone".
 
 ## What is new in 1.9.27
 
