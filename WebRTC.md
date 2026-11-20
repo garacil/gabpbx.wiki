@@ -266,6 +266,13 @@ browser-to-browser Opus clean:
 Opus is offered with `useinbandfec=1;usedtx=0` and `channels=2`
 (`channels/sofia/sofia_sdp.c:172-174`).
 
+**Recording an Opus leg (1.9.29).** A WebRTC leg keeps every negotiated codec as a native format, and the browser
+or app may send any of them. An application that records reads signed linear, and the core builds the read
+translator from the cheapest native codec (A-law), not from the one arriving. Since 1.9.29, `__ast_read` rebuilds the
+read path from the codec of the frame that arrives when it is not the translator's own, so a voicemail greeting or
+message, or a `Record`, made from a WebRTC phone sending Opus is decoded as Opus. Before, the Opus bytes went through
+the A-law decoder and the file was noise about six times longer than the recording.
+
 ### 9. DataChannel relay
 
 GABPBX bridges WebRTC **DataChannels** back-to-back between two WebRTC legs.

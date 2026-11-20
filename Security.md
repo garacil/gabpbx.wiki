@@ -166,3 +166,39 @@ floods the listener with INVITE + re-INVITE(hold) + BYE while hammering
 stability, absence of deadlock/assert/segv in the log, and a clean
 `core show locks`. It is run after any change touching locks, reload,
 dialog/peer lifetime, or event dispatch.
+
+## The standard behind each check
+
+Every check below is anchored to the governing standard; the quoted clauses are the load-bearing normative text, verbatim. (This list was on the project README until 1.9.29.)
+
+### SIP authentication
+- **Digest replay defense** — `qop=auth` nonce-count accounting is validated so a captured Authorization header cannot be replayed. RFC 2617 §3.2.2 (lines 657-659): *"if the same nc-value is seen twice, then the request is a replay."* RFC 7616 §3.4 (lines 536-539): *"to allow the server to detect request replays … if the same nc value is seen twice, then the request is a replay."*
+- **`uri=` bound to the Request-URI** — RFC 2617 §3.2.2.5 (lines 806-808): *"The authenticating server must assure that the resource designated by the 'uri' directive is the same as the resource specified in the Request-Line; if they are not, the server SHOULD return a 400 Bad Request error."* RFC 7616 §3.4 (lines 711-713).
+- **Out-of-dialog MESSAGE authenticated** — RFC 3428 §11 (lines 717-719): *"UAs that support the MESSAGE request MUST implement end-to-end authentication, body integrity, and body confidentiality mechanisms."*
+
+### WebRTC media security
+- **No cleartext media before DTLS** — RFC 8827 §6.5 (lines 832-834): *"Media traffic MUST NOT be sent over plain (unencrypted) RTP or RTCP."*
+- **Fingerprint is the trust anchor (fail-closed)** — RFC 5763 §5 (lines 436-437): *"The integrity of the certificate is ensured through the fingerprint attribute in the SDP."*
+- **Reject `a=setup:actpass` in an answer** — RFC 5763 §5 (lines 514-517): *"The answerer MUST use either a setup attribute value of setup:active or setup:passive."*
+
+### WebRTC DataChannel (SCTP-over-DTLS)
+- **DTLS-role stream parity** — RFC 8832 §6 (lines 322-324): *"If the side is acting as the DTLS client, it MUST choose an even stream identifier; if the side is acting as the DTLS server, it MUST choose an odd one."*
+- **Ordered until acknowledged** — RFC 8832 §6 (lines 354-360): *"before the DATA_CHANNEL_ACK message … all other messages containing user data … MUST be sent ordered."*
+- **SCTP restart handled distinctly** — RFC 6458 §6.1.1 (lines 2426-2437) / RFC 4960 §5.2.4 (lines 3818-3819).
+
+### ICE (connectivity and mobility)
+- **`ice-lite` is session-level only** — RFC 8839 §5.3: *"'ice-lite' is a session-level attribute only, and it MUST NOT be used as a media-level attribute."*
+- **`ice2` is required of an RFC 8445 agent** — RFC 8839 §4.2.1.5 / RFC 8445 §10: an agent that omits it invites the peer to assume RFC 5245 behaviour.
+- **Send only on the selected pair, once one exists** — RFC 8445 §12.1: *"Once selected pairs have been produced for a data stream, an agent MUST send data on those pairs only."* Before that, any valid pair is permitted.
+- **A lite agent's pair carries an arbitrary priority** — RFC 8445 §7.3.2: *"This candidate pair is assigned an arbitrary priority."* §8.2 concludes with no tie-break, so the §8.1.1 "highest priority" rule (under §8.1, *Procedures for Full Implementations*) does not apply.
+- **Accepting or rejecting a nomination is binary** — RFC 8445 §7.3.1.5: a controlled agent that does not accept *"MUST reject the nomination request with an appropriate error code response (e.g., 400)."*
+- **An ICE restart keeps sending on the previous pair** — RFC 8839 §4.4.3.2.
+
+### SDP offer/answer
+- **Answer m-lines match the offer by order; reject with port 0** — RFC 3264 §6 (lines 468-472, 479-481): *"there MUST be a corresponding 'm=' line in the answer … matched up based on their order"*; *"To reject an offered stream, the port number … MUST be set to zero."* RFC 8829 §5.3.1 (lines 2402-2406).
+
+### SIP signaling robustness
+- **SUBSCRIBE expiry floor (423)** — RFC 6665 §4.2.1.1 (lines 959-964): the notifier *"MAY return a 423 (Interval Too Brief) error that contains a 'Min-Expires' header field."*
+- **rtcp-mux demux by payload type** — RFC 5761 §4 (lines 217-222).
+- **PUBLISH soft state; SIPS over TLS** — RFC 3903 §3 (lines 214-216); RFC 3261 §26.2.2 (lines 13366-13370) + §19.1.1 (lines 8485-8486): *"For sips:, it is TCP."*
+- **`;lr` loose-route detection** — RFC 3261 §19.1.1 (lines 8407-8411).

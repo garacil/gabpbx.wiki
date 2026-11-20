@@ -8,7 +8,7 @@ Project website: <https://gabpbx.org/> · en español: <https://gabpbx.org/es/>
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.9.28**; see *What is new* below for each release, and the
+The current release is **GABPBX 1.9.29**; see *What is new* below for each release, and the
 [GitHub releases](https://github.com/garacil/gabpbx/releases) for the binary packages. GABPBX completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
@@ -44,6 +44,28 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.9.29
+
+Only the core (`gabpbx`) changes; the modules do not, and there is nothing to configure. See `CHANGES`.
+
+**Recordings made from a WebRTC phone sending Opus are no longer noise (core).**
+- A WebRTC leg is answered with every codec both sides have (Opus, A-law, G.722), and RFC 3264 section 6.1 requires
+  us to receive any of them. An application that records (voicemail messages and greetings, `Record` with a silence
+  limit) asks the channel for signed linear, and the core picked A-law, the cheapest source, for the read
+  translator, while the phone sends Opus. Each Opus frame went into the A-law decoder, which read 960 bytes for 20 ms:
+  the packet and whatever was left in the RTP buffer. The file was noise about six times longer than the recording.
+- Now a voice frame in one of the channel's codecs that the read translator does not start from rebuilds the read
+  path, from that codec to the format the reader asked for (`__ast_read`, as `ast_set_read_format_path()` in later
+  Asterisk versions). Only a frame in the translator's own codec is translated, and a frame already in the read
+  format (one that `Answer` read while waiting for media and put back) is no longer dropped as incompatible.
+- A call between a WebRTC phone and another phone now hands the bridge the WebRTC leg's audio already in the bridge's
+  format, instead of making the other leg change its write format (`Codec mismatch … setting write format`).
+- A greeting or a message recorded from a WebRTC phone before the upgrade is still noise in its file: record it
+  again. See [[WebRTC]], "Opus passthrough".
+
+The project `README.md` is now short; the full catalogue stays in [[Features]] and [[Chan-Sofia]], and the standard
+behind each security check is in [[Security]].
 
 ## What is new in 1.9.28
 
