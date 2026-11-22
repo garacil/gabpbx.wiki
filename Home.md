@@ -8,7 +8,7 @@ Project website: <https://gabpbx.org/> · en español: <https://gabpbx.org/es/>
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.9.29**; see *What is new* below for each release, and the
+The current release is **GABPBX 1.9.30**; see *What is new* below for each release, and the
 [GitHub releases](https://github.com/garacil/gabpbx/releases) for the binary packages. GABPBX completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
@@ -44,6 +44,24 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.9.30
+
+Only the core (`gabpbx`) changes; the modules do not, and there is nothing to configure. See `CHANGES`.
+
+**One recording per call: the one-touch record code only stops what it started (core).**
+- The one-touch record code (`automon`, `*1` in `features.conf`) records the leg of the other party, while a
+  recording the dialplan starts with `Monitor()` lives on the leg that runs the dialplan. So the called party pressing
+  it stopped the dialplan's recording, and the calling party pressing it started a second recording of the same call.
+- Now, when the call is already being recorded on either leg by anything other than the code, pressing it does nothing
+  (`User hit '<code>' but the call is already being recorded on <channel>: nothing to do.`, verbose 4). A recording
+  the code starts is marked with `TOUCH_MONITOR_ACTIVE` and is stopped when the same party presses it again.
+  `automixmon` is not affected. A recording the dialplan starts can no longer be stopped with the code.
+
+**`BRIDGE_START_APP`: an application run when the call is answered (core).** Set on the calling leg before `Dial()`
+or `Queue()` (`Set(BRIDGE_START_APP=Application|arguments)`), it runs once on that leg when somebody has answered and
+the legs are about to be joined, with `BRIDGEPEER` set and before `AUTO_MONITOR` is read. See [[PBX-and-Bridges]],
+"Running an application when the call is answered".
 
 ## What is new in 1.9.29
 
