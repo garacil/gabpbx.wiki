@@ -452,17 +452,8 @@ make install
 ldconfig
 ```
 
-In the internal source layout, Sofia-SIP is kept beside GABPBX:
-
-```text
-/home/sources/voip/futurepbx/sofia-sip
-```
-
-From the GABPBX tree, that is normally:
-
-```text
-../sofia-sip
-```
+The commands above assume the Sofia-SIP sources sit beside the GABPBX tree, that is, `../sofia-sip` from the
+GABPBX tree.
 
 If you see this build error:
 
