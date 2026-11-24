@@ -2343,7 +2343,7 @@ Current behavior:
   or per-peer).
 - `subscribecontext` selects which dialplan-hint context a watcher may subscribe
   to (presence/BLF).
-- Unknown event packages are accepted with `202` (no NOTIFY).
+- Any other event package is answered `489 Bad Event` with `Allow-Events` (RFC 6665 section 4.2.1.1).
 
 ### MWI delivery mode (`subscribemwi`)
 
@@ -2427,13 +2427,18 @@ presence indicators track an extension's state — a `chan_sip` drop-in.
 A watcher sends a `SUBSCRIBE` with `Event: dialog` (BLF) or `Event: presence` for
 a watched extension. chan_sofia registers a dialplan **hint watcher** for that
 extension (so `core show hints` counts the watcher), accepts the subscription
-with `202 Accepted`, and pushes a `NOTIFY` whenever the watched extension's state
+with `200 OK` (as `chan_sip`; RFC 6665 section 8.3.1 forbids `202` to a
+`SUBSCRIBE`), and pushes a `NOTIFY` whenever the watched extension's state
 changes:
 
 - `Event: dialog` → `application/dialog-info+xml` (`<state>` =
   `terminated`/`early`/`confirmed` for idle/ringing/in-use).
-- `Event: presence` → `application/pidf+xml` or `application/xpidf+xml`, chosen
-  by the inbound `Accept` header (xpidf for older / Polycom-style endpoints).
+- `Event: presence` → chosen from the whole `Accept` list in `chan_sip`'s order:
+  `application/pidf+xml` whenever it is listed, else `application/dialog-info+xml`,
+  else `application/cpim-pidf+xml`, else `application/xpidf+xml`; with no `Accept`,
+  `application/pidf+xml` (RFC 3856 section 6.5: the format every presence watcher
+  supports). A watcher listing pidf+xml and xpidf+xml gets PIDF: an extension in a
+  call is `<basic>open</basic>` with the activity `busy`.
 
 Requirements and behavior:
 

@@ -8,7 +8,7 @@ Project website: <https://gabpbx.org/> · en español: <https://gabpbx.org/es/>
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.9.32**; see *What is new* below for each release, and the
+The current release is **GABPBX 1.9.33**; see *What is new* below for each release, and the
 [GitHub releases](https://github.com/garacil/gabpbx/releases) for the binary packages. GABPBX completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
@@ -44,6 +44,21 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.9.33
+
+Only `chan_sofia.so` changes (the core gets the new version string), and there is nothing to configure. See
+`CHANGES`.
+
+**Presence as in `chan_sip`.**
+- A presence watcher that lists `application/pidf+xml` in its `Accept` gets PIDF. Softphones subscribe with
+  `Accept: application/pidf+xml, application/xpidf+xml` and got XPIDF, where an extension in a call is
+  `<status status="inuse"/>`: those that read only `open` there showed it as disconnected while it was in a call. The
+  format is now chosen over the whole `Accept` list in `chan_sip`'s order (`pidf+xml`, `dialog-info+xml`,
+  `cpim-pidf+xml`, `xpidf+xml`; no `Accept`: `pidf+xml`, RFC 3856 §6.5). In PIDF an extension in a call is
+  `<basic>open</basic>` with the activity `busy`.
+- A presence or dialog (BLF) `SUBSCRIBE` and its refresh are answered `200 OK`, not `202 Accepted` (RFC 6665 §8.3.1
+  deprecates 202 for `SUBSCRIBE`). `REFER` and `MESSAGE` keep their `202`.
 
 ## What is new in 1.9.32
 
