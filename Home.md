@@ -8,7 +8,7 @@ Project website: <https://gabpbx.org/> · en español: <https://gabpbx.org/es/>
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.9.30**; see *What is new* below for each release, and the
+The current release is **GABPBX 1.9.32**; see *What is new* below for each release, and the
 [GitHub releases](https://github.com/garacil/gabpbx/releases) for the binary packages. GABPBX completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
@@ -44,6 +44,34 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.9.32
+
+Only `chan_sofia.so` changes (the core gets the new version string), and there is nothing to configure. See
+`CHANGES`.
+
+**A PBX at a static address presents its extensions' calls under their own names.**
+- A PBX validated by its static address may send the calls of its extensions with each extension's account in
+  `From`, when the extensions are accounts of the same `accountcode` whose host is where the calls to them are sent
+  (for example a registrar they register with). Only a `host=dynamic` account named in `From` was taken from such an
+  address; an account with a static host was taken as the PBX's own account, so every call came out with the PBX's
+  extension, name and caller ID.
+- Now a valid address of another account with the same, non-empty `accountcode` (its static host and port, any port
+  with `insecure=port`, or a registration that has not lapsed) makes the request the named account's, whatever its
+  host. The `secret` of a static account is still never used for what reaches the PBX, an address of nobody is still
+  refused, the exact address of an account of another `accountcode` still makes the call that account's, and a
+  `type=peer` account is still not identified by its name in `From`. See [[Chan-Sofia]], "Who enters without a
+  password".
+
+**An account whose name is `%`-escaped in its URIs is found.** `sip:a%C3%B1o200@…` is the account `año200`: the user
+part is decoded before the lookup in `REGISTER`, `INVITE` (the caller ID number too), `MESSAGE` and `SUBSCRIBE`, as
+`chan_sip` does with `pedantic=yes` (RFC 3261 §19.1.4, §10.3 step 5). Such an account got `403` and its address was
+banned after the fifth failure.
+
+**A registration that binds clears its address from the blacklist, as in `chan_sip`.** The failures of one device
+behind a shared address (an account that does not exist, a line with a wrong password) no longer lock out the good
+accounts that register from it. An address already banned stays banned until its ban expires. See [[Chan-Sofia]],
+"Blacklist".
 
 ## What is new in 1.9.30
 

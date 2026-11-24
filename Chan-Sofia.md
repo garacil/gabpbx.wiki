@@ -1650,7 +1650,9 @@ real source of the packet, never what the request says):
   Every registered device counts;
 - any port of that address only with `insecure=port`; and, for a static account set to `transport=tcp`, `tls`,
   `ws` or `wss`, a request that arrives over a connection;
-- or, for a `host=dynamic` account, such an address of another account with the same `accountcode`;
+- or such an address of another account with the same, non-empty `accountcode`, whatever the host of the account
+  named: a PBX at a static address may present the calls of its extensions (accounts of its `accountcode` whose host
+  is where calls to them are sent) under their own names;
 - after a restart, the registration stored for the account before it, until the device registers again.
 
 `defaultip` is never an address of the account. From a valid address no digest is asked, whether the account has a
@@ -1663,8 +1665,8 @@ real source of the packet, never what the request says):
 | any other address, and the account is `host=dynamic` with no `secret` | the answers of a name that is not an account (`401`, `403`) |
 | any other address, and the account has a static host (`host=<address>` or `host=<name>`) | the answers of a name that is not an account (`401`, `403`), even with the right `secret` |
 
-The `secret` of an account with a static host is never used for a request that reaches the PBX: such an account is
-only ever at its host, and its address stands for it. Its `secret` is still used to answer the `401`/`407` of that
+The `secret` of an account with a static host is never used for a request that reaches the PBX: such an account
+enters only from its host or a valid address of an account of its `accountcode`, and that address stands for it. Its `secret` is still used to answer the `401`/`407` of that
 host when the PBX calls it.
 
 A call whose `From` names no `type=friend`/`user` account (a caller ID, or a `type=peer` account) is taken by its
@@ -1681,6 +1683,9 @@ digest; any other account is taken only from a valid address.
 
 A `host=dynamic` account registers only with its `secret` (or `md5secret`). With neither, its REGISTER always gets
 the answers of a name that is not an account and counts for the blacklist, and the account has no address at all.
+
+The account a request names is looked up with its URI user part `%`-decoded, as `chan_sip` does with
+`pedantic=yes` (RFC 3261 §19.1.4, §10.3 step 5): `sip:a%C3%B1o200@…` is the account `año200`.
 
 A request that is refused, or given to the account whose address it is, writes a NOTICE
 (`source check: INVITE as '<account>' from <address>, <other account|foreign|unknown> address: ...`) and the
@@ -1813,6 +1818,10 @@ Current behavior:
   answered by the stack before the blacklist is consulted.
 - Requests inside a call that is already up are let through, so phones that share a public address
   with a locked source keep their calls.
+- A `REGISTER` that authenticates and binds at least one `Contact` deletes the failure count of its
+  address, as `chan_sip` does, so the failures of another device behind the same address do not
+  lock out the accounts that register there. An address already banned stays banned until its ban
+  expires; a de-registration or a query clears nothing.
 - When the table is full, the entry with the oldest `last_seen` is evicted
   (LRU) to make room for the new offender. The previous "FULL → reject"
   behaviour let an attacker rotating IPs past the cap escape blacklisting

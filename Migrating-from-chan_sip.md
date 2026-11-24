@@ -60,7 +60,9 @@ caller's own presentation (1.9.10).
   refused, whatever its `secret` (which only answers the challenge of its host
   when the PBX calls it). A trunk that sends from another port than `port=`
   needs `insecure=port`. A `host=dynamic` account with no `secret` cannot
-  register.
+  register. A PBX that sends its extensions' calls under their own account
+  names (accounts whose host is elsewhere) gets them as each extension's when
+  the extensions share its `accountcode`.
 - **`Dial(SIP/<host>)`, `Dial(SIP/<number>@<host>)` to a host that is no
   peer** — `chan_sip` calls it as a host; `chan_sofia` refuses it: a call
   always goes through a peer declared in `sofia.conf` or in the realtime table

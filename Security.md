@@ -25,7 +25,8 @@ feature list is **[[Features]]**; the WebRTC trust model is detailed in
   it (toll-fraud) (`channels/chan_sofia.c:5471-5486`).
 - **A name is believed only with its password, or from its address.** A request
   enters without a digest only from a valid address of its account (its static
-  host and port, or a registration that has not lapsed); from any other address
+  host and port, or a registration that has not lapsed, or such an address of an
+  account of its `accountcode`); from any other address
   a `host=dynamic` account answers its digest or is refused if it has no
   secret, and an account with a static host is refused: its `secret` is never
   used for a request that reaches the PBX.
