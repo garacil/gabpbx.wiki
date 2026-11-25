@@ -588,6 +588,57 @@ peer`, DIALSTATUS `CHANUNAVAIL`); `chan_sip` would call it as a host.
 Some older comments or examples may refer to `SOFIA/...`; for the drop-in
 driver interface, prefer the public `SIP/...` technology.
 
+### More options, as in `sip.conf`
+
+Most of the `sip.conf` vocabulary is documented with the feature it drives, further down this page.
+These are the remaining options `chan_sofia` reads, with what each one does in `chan_sofia` (not in
+`chan_sip`). `[general]` options are parsed in `sofia_parse_general_config()`, peer options in
+`sofia_apply_peer_variables()` (realtime) and `sofia_parse_peer_config()` (file), all in
+`channels/chan_sofia.c`; a `[general]` value marked as a peer default is copied to every peer that
+does not set its own.
+
+| Option | Scope | Default | What it does |
+|---|---|---|---|
+| `allowexternaldomains` | `[general]` | `yes` | With `no` and at least one local domain (`domain=` or `autodomain`), an INVITE whose Request-URI host, or a REFER whose Refer-To host, is not a local domain gets `403`. With `no` and no local domain it is set back to `yes` with a warning. |
+| `amaflags` | peer | channel default | `default`, `omit`, `billing` or `documentation`, copied to the AMA flags of the peer's calls. |
+| `autodomain` | `[general]` | `no` | On every load adds to the local domains the bind addresses (`bindaddr`, `tlsbindaddr`, `wsbindaddr`, unless empty or a wildcard), `externaddr` and the host name. Local domains feed `allowexternaldomains`, `domainsasrealm`, `CHECKSIPDOMAIN()` and the presence domain check. |
+| `buggymwi` | peer | `no` | Sends the MWI body line as `Voice-Message: N/M`, without the ` (0/0)` suffix some phones cannot parse. |
+| `cid_number`, `fullname` (alias `cid_name`) | peer | empty | The peer's caller-ID number and name: on an inbound call they replace the `From` ones under `apply_peer_callerid=yes` when no trusted RPID/PAI was accepted; on an outbound call they are the `From`/RPID fallback when the channel's connected line has none (before `fromuser`). |
+| `cos_audio`, `cos_video` | `[general]` | `0` | 802.1p priority (`SO_PRIORITY`) of each call's audio / video RTP socket. |
+| `default_allowtransfer` (alias `allowtransfer`) | `[general]`, peer default | `yes` | A REFER on a call of a peer with `allowtransfer=no` gets `603 Declined` and the manager event `TransferRejected`. |
+| `default_mohinterpret` (alias `mohinterpret`) | `[general]`, peer default | empty | Music-on-hold class played to the peer when the other side holds the call. |
+| `default_mohsuggest` (alias `mohsuggest`) | `[general]`, peer default | empty | Music-on-hold class suggested to the other side when the peer holds the call (re-INVITE or UPDATE). |
+| `default_srtpcipher` (alias `srtpcipher`) | `[general]`, peer default | `AES_CM_128_HMAC_SHA1_80` | Comma-separated SDES suites, offered in that order as `a=crypto` lines to an `encryption=yes` peer; unknown names are skipped with a warning. |
+| `defaultexpiry` (alias `defaultexpirey`) | `[general]`, peer default | `120` | Expiry given to an inbound REGISTER that asks for none (no `;expires`, no `Expires`), and the `Expires` of a `register =>` line without `~expiry`. Per peer: `expiresecs`. |
+| `domainsasrealm` | `[general]` | `no` | The digest realm is the `From` host if it is a local domain, else the `To` host if it is, else `realm`. |
+| `dynamic_exclude_static` (alias `dynamic_excludes_static`) | `[general]` | `no` | Every peer whose `host=` is an IP address adds a `deny` of that address to the global contact ACL, so nobody can register a Contact there. Once that ACL has any rule, a REGISTER Contact whose host is not an IP address is refused too (as is the placeholder host of a WebRTC client). |
+| `externtcpport`, `externtlsport` | `[general]` | bind port | The port written with `externaddr` in our `Contact` and `From` toward a peer outside `localnet` with `transport=tcp` / `tls`, and in the MWI `Message-Account`. |
+| `t38_maxdatagram` (alias `global_t38_maxdatagram`) | `[general]`, peer default | none | When larger than the far end's `T38FaxMaxDatagram`, replaces it; it never lowers it. |
+| `match_auth_username` | `[general]` | `no` | The account of an inbound REGISTER or INVITE is the `username` of its `Authorization` (or `Proxy-Authorization`), not the `From` user. |
+| `maxcallbitrate` | `[general]`, peer | `384` | Writes `b=CT:<value>` after `m=video` in the SDP we send; `0` writes none. Only SDPs with video. |
+| `maxexpiry` (alias `maxexpirey`) | `[general]` | `3600` | Caps the expiry granted to each REGISTER Contact, and bounds how long a stored realtime registration is trusted when the peer is loaded. |
+| `maxforwards` | `[general]`, peer | `70` | `Max-Forwards` of the INVITEs, re-INVITEs and REGISTERs we send (1-255). |
+| `minexpiry` (alias `minexpirey`) | `[general]` | `60` | A REGISTER Contact or a presence SUBSCRIBE asking for less (and not `0`) gets `423 Interval Too Brief` with `Min-Expires`; a REGISTER also raises `RegisterIntervalRejected`. |
+| `mwi_expiry` (aliases `mwiexpiry`, `mwiexpirey`) | `[general]` | `3600` | Cap and default of the expiry of an inbound MWI SUBSCRIBE, and the `Expires` of an outbound `mwi_subscribe=`. |
+| `notifymime` (alias `notifymimetype`) | `[general]` | `application/simple-message-summary` | `Content-Type` of every MWI NOTIFY, solicited or not. |
+| `publish_transport` | `[general]` | UDP | `;transport=` (`tcp`, `tls`, `ws`, `wss`) of outbound PUBLISHes; forced to `tls` when `publish_server` is `sips:` or TLS. |
+| `regcontext` | `[general]` | empty (off) | On every `200` to a REGISTER adds `exten => <regexten or name>,1,Noop(<peer>)` to this context (several joined with `&`, each with its own `@context`), and removes it when the peer unregisters. The context must exist in the dialplan. |
+| `regextenonqualify` | `[general]` | `no` | Also adds and removes that extension when qualify finds the peer reachable or unreachable. |
+| `register_pool_workers` | `[general]` | `0` (CPUs/2+1, 2-16) | Threads of the pool that takes the realtime REGISTER writes off the SIP thread (`register_pool=yes`). Fixed at the first load: a change needs a restart. |
+| `rtsavesysname` | `[general]` | `no` | Realtime registration updates also write `regserver=<systemname>`. |
+| `sip_capture_id` | `[general]` | `200` | HEP capture-agent id sent with `sip_capture_address`. |
+| `t1min` | `[general]` | `100` ms | Floor of `timert1` (and of a peer's), and the base of `timerb` when that one is invalid. A change of T1 or Timer B needs a restart. |
+| `tlscertdir` (alias `tlscertfile`) | `[general]` | empty | Certificate directory, or the certificate file itself. Without a usable certificate the TLS and WSS listeners are disabled with an ERROR. A change needs a restart. |
+| `tlsverifyserver` (alias `tlsverify`) | `[general]` | `no` | Verifies the server certificate (chain, subject, date) of the TLS connections we open. WSS has its own TLS set-up, not governed by it. A change needs a restart. |
+| `tos_audio`, `tos_video` | `[general]` | `0` | TOS/DSCP (IPv6 traffic class) of each call's audio / video RTP socket. |
+| `tos_sip` | `[general]` | `0` | TOS of the SIP transport sockets, set when the SIP stack starts; a reload does not change it. |
+| `trunkname` | peer | — | Clears the peer's caller-ID name; a later `fullname`, `cid_name` or `callerid` sets it again. |
+
+Read for `sip.conf` compatibility and with no effect: `autocreatepeer`, `compactheaders`, `cos_sip`,
+`cos_text`, `directrtpsetup`, `legacy_useroption_parsing`, `mwi_from`, `notifyringing`, `tos_text`;
+`matchexternaddrlocally` (alias `matchexterniplocally`) and `subscribe_network_change_event` are only
+shown by `sip show settings`.
+
 ## Architecture
 
 At runtime, `chan_sofia` is built around these major pieces:
