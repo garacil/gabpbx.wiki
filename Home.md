@@ -8,7 +8,7 @@ Project website: <https://gabpbx.org/> · en español: <https://gabpbx.org/es/>
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.9.33**; see *What is new* below for each release, and the
+The current release is **GABPBX 1.9.34**; see *What is new* below for each release, and the
 [GitHub releases](https://github.com/garacil/gabpbx/releases) for the binary packages. GABPBX completes `chan_sofia` as a broad,
 production-grade, drop-in replacement for `chan_sip`, and delivers reliable
 **two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
@@ -44,6 +44,18 @@ realtime), with capabilities `chan_sip` never had:
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.9.34
+
+Only `chan_sofia.so` changes (the core gets the new version string), and there is nothing to configure. See
+`CHANGES`.
+
+**A BLF or presence key watching an extension that has not registered since a restart gets its state.**
+- The hint of a realtime account exists only once the account has been loaded (a registration, a call), and a
+  restart empties the hints. Until the watched extension registered again, a `SUBSCRIBE` to it was answered `404`;
+  some phones never subscribe again after it and their key stayed dark. The account was looked up by the extension
+  as a name; now the realtime account whose `regexten` is the extension in the watcher's `subscribecontext` is
+  loaded too, and the `SUBSCRIBE` is answered `200` with a `NOTIFY` of its state (RFC 6665 §4.2.1.1, §4.2.1.2).
 
 ## What is new in 1.9.33
 

@@ -2435,6 +2435,13 @@ Requirements and behavior:
 
 - The watched extension must have a dialplan **hint**, e.g.
   `exten => 211,hint,SIP/211`. With no hint the SUBSCRIBE is answered `404`.
+- A realtime account with `regexten` and `subscribecontext` gets its hint
+  (`<regexten>@<subscribecontext>` → `SIP/<name>`) when it is loaded: a registration, a call, or a
+  `SUBSCRIBE` to it. With no hint yet, as after a restart, the `SUBSCRIBE` loads the account named as the
+  extension, else the realtime account whose `regexten` is the extension in the watcher's
+  `subscribecontext` (since 1.9.34), and is answered `200` with a `NOTIFY` of its state, such as not
+  registered. An extension of another `subscribecontext`, or of no account, is answered `404` (RFC 3261
+  §21.4.5); a `regexten` of several extensions (`ext1&ext2`) or with an `@context` is not matched.
 - The hint is looked up in `subscribecontext` (else the peer's context, else
   `default`).
 - The watched extension is the user part of the `SUBSCRIBE`'s Request-URI (`s` when it has none),
