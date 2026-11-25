@@ -16,8 +16,7 @@ From 1.9.12 every release ships amd64 packages on its
 | Ubuntu 22.04, Ubuntu 24.04 | `gabpbx_<version>-1.ubuntu22.04_amd64.deb`, `.ubuntu24.04` | `apt install ./gabpbx_…deb` |
 | RHEL 9, AlmaLinux 9, Rocky Linux 9 | `gabpbx-<version>-1.el9.x86_64.rpm` | `dnf install epel-release && dnf install ./gabpbx-…rpm` |
 
-Each is built and tested in its own distribution; a `.tar.gz` of each installed tree is published
-too. What a package does:
+Each is built and tested in its own distribution. What a package does:
 
 - installs GABPBX under `/usr` (`/usr/sbin/gabpbx`, modules in `/usr/lib/gabpbx/modules`) and its
   own build of Sofia-SIP in `/usr/lib/gabpbx/lib`, found through an rpath, so the distribution's
@@ -235,9 +234,31 @@ Library:
 lsofia-sip-ua
 ```
 
+### Install Sofia-SIP From the Packages
+
+The Sofia-SIP release GABPBX is built against ships binary packages too, on its
+[GitHub release page](https://github.com/garacil/sofia-sip/releases/tag/v2.1.1), with `SHA256SUMS`:
+
+| Distribution | Package | Install |
+| --- | --- | --- |
+| Debian 12, Debian 13 | `sofia-sip_2.1.1-1.debian12_amd64.deb`, `.debian13` | `apt install ./sofia-sip_…deb` |
+| Ubuntu 22.04, Ubuntu 24.04 | `sofia-sip_2.1.1-1.ubuntu22.04_amd64.deb`, `.ubuntu24.04` | `apt install ./sofia-sip_…deb` |
+| RHEL 9, AlmaLinux 9, Rocky Linux 9 | `sofia-sip-2.1.1-1.el9.x86_64.rpm` | `dnf install ./sofia-sip-…rpm` |
+
+Each installs exactly what the source build below installs, in the same place: the library
+and its GLib binding in `/usr/local/lib`, the headers in `/usr/local/include/sofia-sip-1.13`,
+the pkg-config files and the tools (`sip-options`, `sip-date`, `sip-dig`, `stunc`, `localinfo`,
+`addrinfo`). That is the layout the GABPBX build expects, and the distribution's own
+`libsofia-sip-ua` packages are left alone. The `.rpm` adds `/usr/local/lib` to the library search
+path; on RHEL 9 set `PKG_CONFIG_PATH=/usr/local/lib/pkgconfig` to use pkg-config. With EPEL
+enabled it has the same name as EPEL's `sofia-sip` 1.13.17 and replaces it.
+
+The GABPBX binary packages do not need it: they carry their own copy.
+
 ### Install Sofia-SIP From Source
 
-`chan_sofia` builds against Sofia-SIP's NUA API, which is not a distro package.
+`chan_sofia` builds against Sofia-SIP's NUA API, from our fork rather than the distribution's
+package.
 GABPBX is built and tested against **[Sofia-SIP v2.1.1](https://github.com/garacil/sofia-sip/releases/tag/v2.1.1)**,
 published in [garacil/sofia-sip](https://github.com/garacil/sofia-sip) (a fork of
 [freeswitch/sofia-sip](https://github.com/freeswitch/sofia-sip)) — a **warning-clean build** of Sofia-SIP 2.1.1

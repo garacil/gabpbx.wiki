@@ -56,7 +56,7 @@ intended as a deployment-planning baseline, not a benchmark.
 ### Threads
 
 `chan_sofia` spawns exactly four module-level threads at load time, in
-`load_module` at `channels/chan_sofia.c:17370-17457`:
+`load_module` in `channels/chan_sofia.c`:
 
 | Thread | Role |
 | :-- | :-- |
@@ -71,15 +71,15 @@ against the source returns only the four sites above.
 
 `chan_sip` for comparison creates:
 
-- 1 monitor thread (`do_monitor`, `channels/chan_sip.c:27246`) — analogous to
+- 1 monitor thread (`do_monitor`, `channels/chan_sip.c`) — analogous to
   `sofia_thread`.
 - A detached worker thread per persistent SIP TCP/TLS session
-  (`sip_tcp_worker_fn` at `channels/chan_sip.c:26924`). This thread stays
+  (`sip_tcp_worker_fn` in `channels/chan_sip.c`). This thread stays
   alive for the lifetime of the TLS connection. A deployment with N
   registered TLS endpoints carries N additional threads here.
 - A detached short-lived thread per Park (`sip_park_thread` at
-  `channels/chan_sip.c:22777`) and per Pickup (`sip_pickup_thread` at
-  `channels/chan_sip.c:22818`). These do not accumulate.
+  `channels/chan_sip.c`) and per Pickup (`sip_pickup_thread` in
+  `channels/chan_sip.c`). These do not accumulate.
 
 Practical consequence: scaling to several thousand TLS endpoints multiplies
 the `chan_sip` thread count by that endpoint count plus a constant. On
@@ -89,7 +89,7 @@ adds up at large endpoint counts.
 
 ### Memory per peer
 
-`struct sofia_peer` (`channels/chan_sofia.c:1267-1735`) carries:
+`struct sofia_peer` (`channels/sofia/include/chan_sofia_internal.h`) carries:
 
 - `AST_DECLARE_STRING_FIELDS(...)` with about two dozen string fields
   (`name`, `secret`, `md5secret`, `context`, `host`, `defaultuser`,
@@ -118,7 +118,7 @@ Headline estimate for a configured peer that is not yet registered and has
 no auxiliary lists: about 2-3 KB.
 
 Each registered contact is a separate `struct sofia_contact`
-(`channels/chan_sofia.c:1112-1121`):
+(`channels/sofia/include/chan_sofia_internal.h`):
 
 ```c
 struct sofia_contact {
@@ -151,7 +151,7 @@ peer typically owns one main handle. A peer with `qualify=yes` carries a
 second handle for OPTIONS. A peer with mailboxes carries a handle for MWI
 SUBSCRIBE. Each handle is on the order of 1-2 KB inside Sofia-SIP.
 
-`chan_sip`'s `struct sip_peer` (`channels/sip/include/sip.h:1203`) defines
+`chan_sip`'s `struct sip_peer` (`channels/sip/include/sip.h`) defines
 around 60 typed fields plus its own `AST_DECLARE_STRING_FIELDS` block and
 embedded buffers. Bare cost is similar in order of magnitude (a few KB),
 with the main difference being that `chan_sip` inlines a single contact-
@@ -160,7 +160,7 @@ into its own refcounted object.
 
 ### Memory per active call
 
-`struct sofia_pvt` (`channels/chan_sofia.c:1743-1869`) carries about 40
+`struct sofia_pvt` (`channels/sofia/include/chan_sofia_internal.h`) carries about 40
 typed fields, an `AST_DECLARE_STRING_FIELDS` block with around 20 strings,
 several embedded `ast_sockaddr` slots, fork bookkeeping, scheduler IDs, and
 pointers to the RTP and SRTP contexts. Direct cost: about 3-5 KB.
@@ -179,7 +179,7 @@ Total per active audio call: roughly 15-25 KB.
 When `chan_sofia` forks an outbound INVITE to multiple live contacts (the
 typical desk-phone-plus-softphone case), the master `sofia_pvt` is created
 once and child `sofia_pvt` objects are spawned per contact at
-`channels/chan_sofia.c:6151-6353`. Each child carries its own `nua_handle_t`
+`sofia_call()` in `channels/chan_sofia.c`. Each child carries its own `nua_handle_t`
 and SDP/SRTP state but does not own the `ast_channel`; only the master
 participates in the `peer->inUse` counter. A ring to six contacts therefore
 costs roughly six times the per-child overhead (about 35 KB transient
@@ -633,7 +633,7 @@ public SIP names, but behavior should be verified in staging before production.
 ### Channel names and call pickup
 
 `chan_sofia` names a call's channel as `chan_sip` does, `SIP/<device>-<8 hex digits>`
-with a per-call serial (`channels/chan_sip.c:7859`):
+with a per-call serial (`sip_new()` in `channels/chan_sip.c`):
 
 - an inbound call is named after the peer it was matched to (by name, address or
   digest), or after the From domain when no peer matched;
@@ -1742,7 +1742,7 @@ anchor: the driver never invents an allowlist.
 | `lockuseragent` | `lockuseragent_prefixes` | Behaviour                                                                                                                                                          |
 | :-------------- | :----------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `no` (default)  | any value                | No gate. Default.                                                                                                                                                  |
-| `yes`           | empty                    | **No restriction** (`chan_sip` parity: `chan_sip.c:15935` short-circuits on an empty peer `useragent`). Turning the flag on alone changes nothing.                  |
+| `yes`           | empty                    | **No restriction** (`chan_sip` parity: `register_verify()` in `channels/chan_sip.c` short-circuits on an empty peer `useragent`). Turning the flag on alone changes nothing.                  |
 | `yes`           | non-empty                | Prefix-list mode. A REGISTER passes when its `User-Agent:` header starts (case-insensitive) with ANY listed prefix; no match is rejected.                           |
 
 Configuration:
@@ -2634,8 +2634,8 @@ the live device — the caller keeps hearing ringback until every pushed device 
 call fails*). No branch is appended once a device has answered, the end of the call has been
 decided, or a `6xx` has been received (RFC 3261 §16.7 step 5).
 
-**Pushing a device whose connection is up (`push_voip_live`, `push_fcm_live`; `hold` on main
-after 1.9.24).** A live binding is no proof that the app reads its socket.
+**Pushing a device whose connection is up (`push_voip_live`, `push_fcm_live`; `hold` since
+1.9.25).** A live binding is no proof that the app reads its socket.
 - An iOS app may be frozen on a socket the NAT dropped long ago.
 - An Android app with the screen off may not be allowed to show the call.
 
@@ -2741,8 +2741,8 @@ push_reregister=yes      ; 1.9.16: silent re-register push before a registration
 push_reregister_lead=120 ; 1.9.16: seconds before the end (30..600), plus 0-59 s per device
 push_log_retention=7     ; 1.9.18: days push_log keeps its rows (0 = keep them all; 0..3650)
 push_log_purge_time=04:00 ; 1.9.18: local time of the nightly push_log purge (HH:MM)
-push_voip_live=no        ; 1.9.23: no | yes | hold (main) for an APNs VoIP device with a live binding
-push_fcm_live=no         ; main: no | yes | hold for an FCM device with a live binding
+push_voip_live=no        ; 1.9.23 (hold: 1.9.25): no | yes | hold for an APNs VoIP device with a live binding
+push_fcm_live=no         ; 1.9.25: no | yes | hold for an FCM device with a live binding
 ```
 
 Create the two tables once at deploy (`push_tokens` keyed on `(peer, device_id)` with

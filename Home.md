@@ -8,38 +8,76 @@ Project website: <https://gabpbx.org/> · en español: <https://gabpbx.org/es/>
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.9.34**; see *What is new* below for each release, and the
-[GitHub releases](https://github.com/garacil/gabpbx/releases) for the binary packages. GABPBX completes `chan_sofia` as a broad,
-production-grade, drop-in replacement for `chan_sip`, and delivers reliable
-**two-way WebRTC media** — DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux,
-BUNDLE and RTCP keyframe feedback — so a browser can register, call, be called,
-hold and resume over secure WebSocket with audio and video, no `pjproject` and
-no `libnice` in the tree. 1.5.0 adds **video bridging between a legacy SIP video
-phone and a WebRTC leg** (H.264 passthrough), RFC 3264 **o= version stickiness**,
-and **DTMF logging**.
+The current release is **GABPBX 1.9.34**; see *What is new* below for each release. Every
+release ships binary packages for Debian 12 and 13, Ubuntu 22.04 and 24.04 and RHEL 9 on the
+[GitHub releases](https://github.com/garacil/gabpbx/releases) page; see **[[Build-and-Installation]]**.
 
 ## The headline: `chan_sofia`
 
-A modern SIP channel driver built on the Sofia-SIP NUA stack — specifically our
-own [garacil/sofia-sip](https://github.com/garacil/sofia-sip) fork, tag
-`v2.0.5`, a warning-clean build of Sofia-SIP 2.0.5 on GCC 14 and
-OpenSSL 3 that sends from the right local address on multihomed hosts (no ABI change; see **[[Build-and-Installation]]**). Drop-in for
-`chan_sip` (same `SIP` channel, `sip show …` CLI, `SIPpeers` AMI, `sippeers`
-realtime), with capabilities `chan_sip` never had:
+`chan_sofia` is a modern SIP channel driver built on the Sofia-SIP NUA stack — our own
+[garacil/sofia-sip](https://github.com/garacil/sofia-sip) fork, release `v2.1.1`, with binary
+packages of its own. It is a **drop-in replacement for `chan_sip`**: the same `SIP` channel, the
+same option vocabulary, the same `sip show …` CLI, `SIPpeers` AMI and `sippeers` realtime, so the
+dialplan and the database do not change (see **[[Migrating-from-chan_sip]]**). On top of that it
+does what `chan_sip` never could.
 
-- **Registration:** SIP Outbound (RFC 5626), Path (RFC 3327), Service-Route
-  (RFC 3608), GRUU.
-- **Presence/voicemail:** outbound PUBLISH (RFC 3903), generic outbound
-  SUBSCRIBE, an outbound MWI watcher, solicited **and unsolicited** MWI,
-  presence/BLF dialog-info.
-- **Signaling:** PRACK/100rel (RFC 3262), in-dialog UPDATE (RFC 3311), Q.850
-  Reason (RFC 3326), REFER transfer (blind and attended), out-of-dialog MESSAGE.
-- **Media:** SRTP/SDES (RFC 4568), **DTLS-SRTP (RFC 5763/5764)**, **WebRTC
-  audio and two-way video**, Opus passthrough, T.38 fax with a state machine.
-- **Security:** mutual TLS, TLS hardening, SHA-256 digest auth, a local
-  anti-abuse SIP blacklist.
-- **Diagnostics:** per-call SIP history with verbose call analysis, plus a
-  richer `sip …` CLI.
+### Mobile push, built into the PBX
+
+Softphone apps on iOS and Android ring even when the system has put them to sleep. The PBX
+itself wakes the phone — APNs VoIP and FCM, RFC 8599 — with no push proxy and no gateway in
+front of it:
+
+- the call is parked, every device is pushed, and the call goes to the device that wakes, under
+  the Call-ID the push announced, so CallKit and the incoming-call screen match the call;
+- the devices that are online ring at once while the sleeping ones wake and join the same call;
+- an app frozen on a dead socket is pushed too (`push_voip_live` / `push_fcm_live = hold`);
+- an Android incoming-call card stops ringing when the call ends elsewhere;
+- silent pushes keep registrations alive, scheduled from the stored tokens across restarts;
+- notifications go out natively over persistent HTTP/2, about 120 ms each on a warm connection.
+
+See **[[Features]] → Mobile push** and **[[Chan-Sofia]] → Mobile Push Wake-up**.
+
+### WebRTC, native
+
+A browser running SIP.js or JsSIP registers over secure WebSocket and calls, and is called, like
+any phone: DTLS-SRTP, an ICE-lite STUN responder, rtcp-mux, BUNDLE, Opus passthrough, two-way
+VP8/H.264 video, relayed DataChannels, hold and resume with keyframe recovery, video across to a
+legacy SIP video phone, and a call that survives a Wi-Fi ↔ cellular handover (the media follows
+the new path in about 18 ms). No `pjproject` and no `libnice` in the tree. See **[[WebRTC]]**.
+
+### Security by design
+
+- **A name is believed only with its password, or from its address.** A request enters without a
+  digest only from a valid address of its account; the secret of an account with a static host is
+  never used for what reaches the PBX; a `host=dynamic` account registers only with its secret.
+- **A digest is good once.** Stateless HMAC nonces bound to the realm, the method and the address
+  they were given to; MD5 and SHA-256 (RFC 7616); constant-time comparison.
+- **A call goes only to a declared peer**, so the dialplan is never an open relay to any host.
+- A local anti-abuse blacklist, three ACL chains per peer (IPv4 and IPv6), mutual TLS with a
+  TLS 1.2 floor, and DTLS-SRTP keyed to the SDP fingerprint.
+
+See **[[Security]]**.
+
+### Networks that change
+
+The listeners follow the network: one socket per transport on the wildcard address serves
+interfaces and addresses created later, tunnels and several addresses per interface, with no
+restart; a response leaves from the address it was sent to and a request from the address its
+peer talks to. `bindinterface=` restricts by interface name, and `bindaddr=::` serves IPv4 and
+IPv6 together.
+
+### And the rest of SIP
+
+- **Registration:** SIP Outbound (RFC 5626), Path (RFC 3327), Service-Route (RFC 3608), GRUU.
+- **Presence/voicemail:** BLF dialog-info and PIDF chosen as `chan_sip` does, outbound PUBLISH
+  (RFC 3903), generic outbound SUBSCRIBE, solicited **and unsolicited** MWI.
+- **Signaling:** PRACK/100rel (RFC 3262), UPDATE (RFC 3311), session timers (RFC 4028), Q.850
+  Reason (RFC 3326), REFER transfer (blind and attended), call forwarding set on the phone
+  (300/301/302) with Diversion, out-of-dialog MESSAGE.
+- **Media:** SRTP/SDES (RFC 4568), DTLS-SRTP (RFC 5763/5764), one audio codec per inbound leg with
+  less transcoding, T.38 fax with a state machine.
+- **Diagnostics:** per-call SIP history, live decrypted SIP capture (HEP or file), a richer
+  `sip …` CLI.
 
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
@@ -1221,7 +1259,8 @@ correctness and concurrency.
 
 - [[Chan-Sofia]] - the Sofia-SIP based SIP channel driver and `chan_sip`
   replacement.
-- [[Features]] - the complete `chan_sofia` capability catalogue, one by one.
+- [[Features]] - the complete `chan_sofia` capability catalogue, one by one, mobile push
+  included.
 - [[WebRTC]] - browser SIP over WSS, DTLS-SRTP, ICE-lite, audio and video.
 - [[Migrating-from-chan_sip]] - the two-line swap and what carries over.
 - [[Security]] - the security and robustness posture.

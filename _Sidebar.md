@@ -1,4 +1,4 @@
-# GABPBX 1.9.12
+# GABPBX 1.9.34
 
 [gabpbx.org](https://gabpbx.org/) · [es](https://gabpbx.org/es/)
 
@@ -9,9 +9,10 @@
 **SIP — `chan_sofia`**
 - ⭐ [[Chan-Sofia]]
 - [[Features]]
-- [[WebRTC]]
+- 📱 [Mobile push](Chan-Sofia#mobile-push-wake-up)
+- 🌐 [[WebRTC]]
+- 🔒 [[Security]]
 - [[Migrating-from-chan_sip]]
-- [[Security]]
 - [[Channel-Drivers]]
 
 **Subsystems**

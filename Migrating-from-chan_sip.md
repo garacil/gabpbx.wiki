@@ -28,12 +28,12 @@ changes cleanly.
 
 | Surface | chan_sip | chan_sofia |
 | :-- | :-- | :-- |
-| Channel type | `SIP/<peer>-<8 hex>` | `SIP/<peer>-<8 hex>` since 1.9.10 (tech type `SIP`, `channels/sofia/include/chan_sofia_internal.h:50`) |
-| Realtime family | `sippeers` (+ `sipregs`) | `sippeers` (+ `sipregs`), `channels/chan_sofia.c:2921` |
+| Channel type | `SIP/<peer>-<8 hex>` | `SIP/<peer>-<8 hex>` since 1.9.10 (tech type `SIP`, `SOFIA_CHANNEL_TYPE` in `channels/sofia/include/chan_sofia_internal.h`) |
+| Realtime family | `sippeers` (+ `sipregs`) | `sippeers` (+ `sipregs`), `sofia_find_peer_realtime_build()` in `channels/chan_sofia.c` |
 | CLI | `sip show peers`, `sip show peer`, `sip show registry`, `sip reload`, `sip set debug`, … | same verbs, `channels/sofia/sofia_cli.c` |
 | AMI actions | `SIPpeers`, `SIPshowpeer`, `SIPqualifypeer`, `SIPshowregistry`, `SIPnotify` | same actions, `channels/sofia/sofia_ami.c` |
-| Dialplan functions | `${SIPPEER()}`, `${SIP_HEADER()}`, `${SIPCHANINFO()}`, `${CHECKSIPDOMAIN()}` | same names, `channels/chan_sofia.c:5789-6128` |
-| Per-peer options | `host`/`context`/`secret`/`nat`/`allow`/`disallow`/`directmedia`/`qualify`/… | same vocabulary, `channels/chan_sofia.c:2556-2910` |
+| Dialplan functions | `${SIPPEER()}`, `${SIP_HEADER()}`, `${SIPCHANINFO()}`, `${CHECKSIPDOMAIN()}` | same names, `func_sofia_sip_header_read()` in `channels/chan_sofia.c` |
+| Per-peer options | `host`/`context`/`secret`/`nat`/`allow`/`disallow`/`directmedia`/`qualify`/… | same vocabulary, `sofia_apply_peer_variables()` in `channels/chan_sofia.c` |
 
 Because the channel tech is `SIP` (not `Sofia`) and channels are named as `chan_sip` names
 them (the matched or dialled peer plus a per-call serial, since 1.9.10), every
@@ -48,7 +48,7 @@ caller's own presentation (1.9.10).
 - **`directmedia` / `canreinvite`** — both accepted; `canreinvite` is the legacy
   alias. Keep `directmedia=no` until RTP paths are proven.
 - **`transport=`** — accepted for compatibility on a peer block
-  (`channels/chan_sofia.c:2905-2910`). The actual transport a phone uses is
+  (`sofia_apply_peer_variables()` in `channels/chan_sofia.c`). The actual transport a phone uses is
   learned from how it registered.
 - **`nat=force_rport,comedia`** — the standard setting for NATed phones; drives
   in-dialog routing to the registered source and overrides the SDP RTP remote
@@ -69,6 +69,11 @@ caller's own presentation (1.9.10).
   (`Sofia: call to '<target>' refused: it is not a declared peer`, DIALSTATUS
   `CHANUNAVAIL`). Declare the provider as a peer. `srvlookup` is read and
   decides nothing.
+- **`allow=` / `disallow=`** — an account's list limits the calls it places as
+  well as the calls it receives, as in `chan_sip`; an account without `allow=`
+  has the list of `[general]`. A device that offers only a codec missing from its
+  account's `allow=` gets `488` (1.9.26). On an inbound leg the codec is the first
+  of the caller's offer that the account allows, and only that one is answered.
 
 ## DTMF parity
 
@@ -105,6 +110,10 @@ each Contact binds, refreshes and de-registers independently.
 These are off by default unless configured, so a straight swap behaves like
 `chan_sip` and you adopt the extras when ready:
 
+- **Mobile push** for iOS and Android softphones (`push=yes`; APNs VoIP and FCM,
+  RFC 8599) — see **[[Features]] → Mobile push**.
+- Listeners that follow the network (`bindaddr=0.0.0.0`), `bindinterface=`, and
+  IPv4 with IPv6 together (`bindaddr=::`).
 - SIP Outbound (RFC 5626), Path (RFC 3327), Service-Route (RFC 3608), GRUU.
 - Outbound PUBLISH, generic outbound SUBSCRIBE, outbound MWI watcher.
 - SHA-256 digest auth, mutual TLS, TLS hardening, the local SIP blacklist.

@@ -26,20 +26,30 @@ catalogue is **[[Features]]**; the security model is **[[Security]]**.
   desk phone (udp) carries full two-way media whichever contact answers (1.4.1).
 - Setup, teardown and NAT survival all route correctly back over the accepted
   WebSocket.
+- A browser's **video reaches a legacy SIP video phone** and back (H.264
+  passthrough, 1.5.0; see section 11 below).
+- A client that **changes network mid-call** (Wi-Fi ↔ cellular) keeps the call:
+  it re-nominates its other candidate pair and the media follows the new path in
+  about 18 ms, with no re-INVITE and no ICE restart (1.8.2).
+- A voicemail message, a greeting or a `Record` made from a WebRTC phone sending
+  Opus is a clean recording (1.9.29).
+- WSS listens on IPv6 as well when `bindaddr=::` (1.9.25).
+- A mobile app that registers over WSS and sleeps in the background is woken by
+  push like any other device; see [[Features]] → Mobile push.
 
 ## The standards in play
 
 | Concern | Mechanism | RFC | Where |
 | :-- | :-- | :-- | :-- |
-| SIP transport | SIP over secure WebSocket | RFC 7118 | `channels/chan_sofia.c:11568-11660` |
-| Media keying | DTLS-SRTP | RFC 5763/5764 | `res/res_rtp_gabpbx.c:1001` |
-| Connectivity | ICE-lite STUN responder | RFC 8445 | `res/res_rtp_gabpbx.c:1265` |
+| SIP transport | SIP over secure WebSocket | RFC 7118 | `sofia_thread_func()` in `channels/chan_sofia.c` |
+| Media keying | DTLS-SRTP | RFC 5763/5764 | `gabpbx_dtls` in `res/res_rtp_gabpbx.c` |
+| Connectivity | ICE-lite STUN responder | RFC 8445 | `ice_handle_stun()` in `res/res_rtp_gabpbx.c` |
 | ICE in SDP | `a=ice-lite` (session-level), `ice-options:ice2`, ufrag/pwd | RFC 8839 | `channels/sofia/sofia_sdp.c` |
-| One socket per stream | rtcp-mux | RFC 5761 | `channels/sofia/sofia_sdp.c:268` |
-| Multiplexed media | BUNDLE + a=mid | RFC 8843 | `channels/sofia/sofia_sdp.c:359` |
+| One socket per stream | rtcp-mux | RFC 5761 | `sofia_generate_sdp()` in `channels/sofia/sofia_sdp.c` |
+| Multiplexed media | BUNDLE + a=mid | RFC 8843 | `sofia_generate_sdp()` in `channels/sofia/sofia_sdp.c` |
 | RTP stream identification | MID header extension | RFC 8285 | `channels/sofia/sofia_sdp.c` |
-| Packet demux | STUN / DTLS / SRTP by first byte | RFC 7983 | `res/res_rtp_gabpbx.c:1732` |
-| Audio codec | Opus | RFC 7587 | `channels/sofia/sofia_sdp.c:172` |
+| Packet demux | STUN / DTLS / SRTP by first byte | RFC 7983 | `__rtp_recvfrom()` in `res/res_rtp_gabpbx.c` |
+| Audio codec | Opus | RFC 7587 | `sofia_generate_sdp()` in `channels/sofia/sofia_sdp.c` |
 | DataChannel transport | SCTP over DTLS | RFC 8831 | `channels/sofia/sofia_datachannel.c` |
 | DataChannel setup | DCEP OPEN/ACK | RFC 8832 | `channels/sofia/sofia_datachannel.c` |
 | DataChannel SDP | m=application UDP/DTLS/SCTP | RFC 8841 | `channels/sofia/sofia_sdp.c` |
@@ -73,7 +83,7 @@ listener off even when its bind port is set.
 
 A browser's `Contact` host is always a placeholder, so in-dialog `ACK`/`BYE`
 are routed back over the exact accepted WebSocket connection rather than to the
-Contact (`channels/chan_sofia.c:542-589`), and `;transport=wss` is appended to
+Contact (`sofia_build_nat_proxy_url_from_peer()` in `channels/chan_sofia.c`), and `;transport=wss` is appended to
 the request-URI (mandatory for WSS per RFC 7118).
 
 **Flow-close (RFC 5626).** A WSS binding is tied to its WebSocket connection. When
@@ -94,7 +104,7 @@ explicit unregister event/state update each time a flow closes.
 ### 2. The media proto
 
 A WebRTC offer/answer uses the `UDP/TLS/RTP/SAVPF` media transport
-(`channels/sofia/sofia_sdp.c:380`) instead of plain `RTP/AVP`. The SDP carries
+(`sofia_generate_sdp()` in `channels/sofia/sofia_sdp.c`) instead of plain `RTP/AVP`. The SDP carries
 ICE ufrag/pwd/candidate, `a=fingerprint:sha-256`, `a=setup`, `a=rtcp-mux`,
 `a=mid`, and — at **session level** — `a=ice-lite`, `a=ice-options:ice2` and
 `a=group:BUNDLE`. `a=ice-lite` is session-level only (RFC 8839 §5.3) and `ice2`
@@ -104,7 +114,7 @@ both were corrected in 1.8.2.
 ### 3. ICE-lite
 
 GABPBX is permanently the **controlled, lite** ICE agent
-(`res/res_rtp_gabpbx.c:1265`, role `AST_RTP_ICE_ROLE_CONTROLLED`). It does not
+(`ice_handle_stun()` in `res/res_rtp_gabpbx.c`, role `AST_RTP_ICE_ROLE_CONTROLLED`). It does not
 gather candidates or send checks; it answers the browser's STUN binding
 requests, learns the peer transport address from the first authenticated check,
 and follows a **three-phase rule** for where media is sent (see *Selected pair
@@ -177,14 +187,14 @@ media path; SRTP keys are exported from it. The cert is ephemeral, self-signed,
 EC P-256, CN `gabpbx`. `a=setup` advertises the engine's real negotiated role so
 the two sides never both try to be the DTLS client. A dedicated retransmit
 scheduler honors DTLS exponential backoff. `gabpbx_dtls` engine at
-`res/res_rtp_gabpbx.c:1001`; key install at `:1015-1071`.
+`gabpbx_dtls` in `res/res_rtp_gabpbx.c`; key install in `dtls_install_srtp()`.
 
 The **trust anchor is the SDP `a=fingerprint`** (RFC 8827/5763): the
 self-signed cert cannot chain-verify, so on handshake completion the engine
 demands a peer cert, requires a stored remote fingerprint, and does a
 hash-matched `X509_digest` + `memcmp` against the SDP fingerprint. Any absence
 or mismatch fails the call closed as a possible MITM
-(`res/res_rtp_gabpbx.c:1097-1120`).
+(`dtls_srtp_finish_negotiation()` in `res/res_rtp_gabpbx.c`).
 
 **Deferring DTLS until the answer's fingerprint arrives (RFC 5763 / RFC 8842).**
 When GABPBX is the offerer it pre-arms DTLS at offer time, but the browser learns
@@ -202,7 +212,7 @@ fingerprint before any handshake) is unchanged.
 
 With `rtcp-mux`, a single socket per stream carries STUN, DTLS and
 (S)RTP/RTCP interleaved. `__rtp_recvfrom` demuxes by the first byte
-(`res/res_rtp_gabpbx.c:1732-1786`): STUN to the ICE responder, DTLS records to
+(`__rtp_recvfrom()` in `res/res_rtp_gabpbx.c`): STUN to the ICE responder, DTLS records to
 the handshake, RTP to SRTP-unprotect, with muxed SRTCP dropped and a flood
 guard. This path is dormant unless DTLS is active, so plain RTP is untouched.
 
@@ -230,7 +240,7 @@ session refresh sent by the SIP stack repeats the first INVITE unchanged.
 Video does **not** ride the audio BUNDLE. The accepted/offered `m=video` is
 emitted on its own port with its own ICE/fingerprint/setup/candidate,
 `a=rtcp-mux`, and a distinct `a=mid` — a separate DTLS association from the
-audio (`channels/sofia/sofia_sdp.c:386-491`). GABPBX both accepts a browser's
+audio (`sofia_generate_sdp()` in `channels/sofia/sofia_sdp.c`). GABPBX both accepts a browser's
 offered video (answerer) and offers video itself (offerer), so two browsers can
 see each other.
 
@@ -261,10 +271,10 @@ browser-to-browser Opus clean:
 - the format rate returns 48 kHz, so the RTP TX timestamp advances +960 per
   20 ms frame (not +160),
 - the RTP smoother no longer re-chunks Opus's variable-size frames
-  (`res/res_rtp_gabpbx.c:2840-2845`).
+  (`ast_rtp_write()` in `res/res_rtp_gabpbx.c`).
 
 Opus is offered with `useinbandfec=1;usedtx=0` and `channels=2`
-(`channels/sofia/sofia_sdp.c:172-174`).
+(`sofia_generate_sdp()` in `channels/sofia/sofia_sdp.c`).
 
 **Recording an Opus leg (1.9.29).** A WebRTC leg keeps every negotiated codec as a native format, and the browser
 or app may send any of them. An application that records reads signed linear, and the core builds the read
@@ -381,7 +391,7 @@ unaffected.
 
 WebRTC is **opt-in per peer** with `webrtc=yes`, which is inherited from
 `[general]` and can be overridden per peer
-(`channels/chan_sofia.c:2181`, `:2591`, `:13173`).
+(`sofia_peer_set_defaults()` in `channels/chan_sofia.c`, `sofia_apply_peer_variables()`, `sofia_parse_peer_config()`).
 
 ```ini
 [general]
@@ -417,7 +427,7 @@ allow=ulaw
 
 A `webrtc=yes` peer **fails the call rather than ever falling back to insecure
 media**, and direct media is force-disabled on any DTLS/SRTP leg so keys are
-never bridged or disclosed (`channels/chan_sofia.c:3129-3134`).
+never bridged or disclosed (`sofia_get_rtp_peer()` in `channels/chan_sofia.c`).
 
 ### The media profile follows the transport, not a global flag
 
