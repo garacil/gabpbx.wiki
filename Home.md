@@ -8,7 +8,7 @@ Project website: <https://gabpbx.org/> · en español: <https://gabpbx.org/es/>
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.9.35**; see *What is new* below for each release. Every
+The current release is **GABPBX 1.9.36**; see *What is new* below for each release. Every
 release ships binary packages for Debian 12 and 13, Ubuntu 22.04 and 24.04 and RHEL 9 on the
 [GitHub releases](https://github.com/garacil/gabpbx/releases) page; see **[[Build-and-Installation]]**.
 
@@ -82,6 +82,16 @@ IPv6 together.
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.9.36
+
+Only the core (`gabpbx`) changes; `chan_sofia.so` is the one of 1.9.35. Nothing to configure. See `CHANGES`.
+
+**A call pickup shows the caller, also when the call carries the name of a company or line.**
+- On an inbound call the dialplan often names the call after the company or line it came in on, a label for the
+  phones that ring. The pickup copied that identity, and the phone that picked the call up showed the label.
+- `ast_do_pickup` now gives the picking phone the caller's number as the name too: every channel driver shows the
+  caller. A caller without a number keeps what the ringing channel had; a hidden caller stays hidden.
 
 ## What is new in 1.9.35
 
