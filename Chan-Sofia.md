@@ -2115,7 +2115,8 @@ Concepts:
 - `sendrpid=rpid` emits Remote-Party-ID.
 - Where the identity goes, as in `chan_sip`: the INVITE (the caller), a `180`/`183` after the
   connected party changed, the `200 OK` that answers a call (the party it is connected to;
-  after a call pickup, the caller; since 1.9.35), and a re-INVITE when that party changes
+  after a call pickup, the caller's number, also as the name since 1.9.36; since 1.9.35), and
+  a re-INVITE when that party changes
   mid-call. Only when the channel has a connected number. Remote-Party-ID carries
   `party=calling` on a call GABPBX placed and `party=called` on a call it answered (a
   re-INVITE included); a prohibited presentation goes
