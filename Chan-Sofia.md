@@ -2117,7 +2117,8 @@ Concepts:
   connected party changed, the `200 OK` that answers a call (the party it is connected to;
   after a call pickup, the caller; since 1.9.35), and a re-INVITE when that party changes
   mid-call. Only when the channel has a connected number. Remote-Party-ID carries
-  `party=calling` in requests and `party=called` in responses; a prohibited presentation goes
+  `party=calling` on a call GABPBX placed and `party=called` on a call it answered (a
+  re-INVITE included); a prohibited presentation goes
   as `privacy=full` (Remote-Party-ID) or anonymous (P-Asserted-Identity), with `Privacy: id`.
 - `trustrpid=yes` trusts inbound PAI/RPID from trusted peers.
 - `usereqphone=yes` can append `;user=phone` for numeric SIP users.
