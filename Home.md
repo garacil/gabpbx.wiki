@@ -8,7 +8,7 @@ Project website: <https://gabpbx.org/> · en español: <https://gabpbx.org/es/>
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.9.34**; see *What is new* below for each release. Every
+The current release is **GABPBX 1.9.35**; see *What is new* below for each release. Every
 release ships binary packages for Debian 12 and 13, Ubuntu 22.04 and 24.04 and RHEL 9 on the
 [GitHub releases](https://github.com/garacil/gabpbx/releases) page; see **[[Build-and-Installation]]**.
 
@@ -82,6 +82,20 @@ IPv6 together.
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.9.35
+
+Only `chan_sofia.so` changes (the core gets the new version string), and there is nothing to configure. See
+`CHANGES`.
+
+**A phone that picks up a call is told who the caller is.**
+- A call pickup gives the picking phone's channel the caller's identity before answering it, with no `180` or `183`
+  in between. The `200 OK` carried no identity header, the `To` of a response cannot change (RFC 3261 §8.2.6.2), and
+  the phone kept showing the pickup code it dialled.
+- As in `chan_sip`, the `200 OK` that answers a call now carries the connected party for an account with `sendrpid`:
+  `Remote-Party-ID` with `party=called`, or `P-Asserted-Identity`; a prohibited presentation goes as `privacy=full`
+  or anonymous, with `Privacy: id`. Nothing is added without a connected number (draft-ietf-sip-privacy-04 §7.4,
+  RFC 3325 §9.1, RFC 3323).
 
 ## What is new in 1.9.34
 
