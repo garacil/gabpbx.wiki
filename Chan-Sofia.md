@@ -610,10 +610,10 @@ does not set its own.
 | `default_mohsuggest` (alias `mohsuggest`) | `[general]`, peer default | empty | Music-on-hold class suggested to the other side when the peer holds the call (re-INVITE or UPDATE). |
 | `default_srtpcipher` (alias `srtpcipher`) | `[general]`, peer default | `AES_CM_128_HMAC_SHA1_80` | Comma-separated SDES suites, offered in that order as `a=crypto` lines to an `encryption=yes` peer; unknown names are skipped with a warning. |
 | `defaultexpiry` (alias `defaultexpirey`) | `[general]`, peer default | `120` | Expiry given to an inbound REGISTER that asks for none (no `;expires`, no `Expires`), and the `Expires` of a `register =>` line without `~expiry`. Per peer: `expiresecs`. |
+| `domain` | `[general]` | none | `domain=<host>[,<context>]`, one line per local domain (as in `chan_sip`). Local domains feed `CHECKSIPDOMAIN()`, `allowexternaldomains`, `domainsasrealm` and the presence domain check; with at least one, a REGISTER whose address-of-record (`To`) is in another domain is refused before any account is looked up, with the answers of an unknown name (RFC 3261 §10.3, step 5). The context is read and not used (in `chan_sip` it receives guest calls; `chan_sofia` challenges every unknown caller), and a notice at load says so. `sip show domains` lists them. |
 | `domainsasrealm` | `[general]` | `no` | The digest realm is the `From` host if it is a local domain, else the `To` host if it is, else `realm`. |
 | `dynamic_exclude_static` (alias `dynamic_excludes_static`) | `[general]` | `no` | Every peer whose `host=` is an IP address adds a `deny` of that address to the global contact ACL, so nobody can register a Contact there. Once that ACL has any rule, a REGISTER Contact whose host is not an IP address is refused too (as is the placeholder host of a WebRTC client). |
 | `externtcpport`, `externtlsport` | `[general]` | bind port | The port written with `externaddr` in our `Contact` and `From` toward a peer outside `localnet` with `transport=tcp` / `tls`, and in the MWI `Message-Account`. |
-| `t38_maxdatagram` (alias `global_t38_maxdatagram`) | `[general]`, peer default | none | When larger than the far end's `T38FaxMaxDatagram`, replaces it; it never lowers it. |
 | `match_auth_username` | `[general]` | `no` | The account of an inbound REGISTER or INVITE is the `username` of its `Authorization` (or `Proxy-Authorization`), not the `From` user. |
 | `maxcallbitrate` | `[general]`, peer | `384` | Writes `b=CT:<value>` after `m=video` in the SDP we send; `0` writes none. Only SDPs with video. |
 | `maxexpiry` (alias `maxexpirey`) | `[general]` | `3600` | Caps the expiry granted to each REGISTER Contact, and bounds how long a stored realtime registration is trusted when the peer is loaded. |
@@ -627,7 +627,9 @@ does not set its own.
 | `register_pool_workers` | `[general]` | `0` (CPUs/2+1, 2-16) | Threads of the pool that takes the realtime REGISTER writes off the SIP thread (`register_pool=yes`). Fixed at the first load: a change needs a restart. |
 | `rtsavesysname` | `[general]` | `no` | Realtime registration updates also write `regserver=<systemname>`. |
 | `sip_capture_id` | `[general]` | `200` | HEP capture-agent id sent with `sip_capture_address`. |
+| `storesipcause` | `[general]` | `no` | `yes`: every SIP response a call's dialog receives from the far end (any method, 1xx included) is kept in `MASTER_CHANNEL(HASH(SIP_CAUSE\|<channel name>))` as `SIP <code> <phrase>`; after a `Dial`, `${HASH(SIP_CAUSE\|<dialed channel>)}` on the calling channel says what the called side answered. A response the stack made itself (timeout, transport error) is not kept. |
 | `t1min` | `[general]` | `100` ms | Floor of `timert1` (and of a peer's), and the base of `timerb` when that one is invalid. A change of T1 or Timer B needs a restart. |
+| `t38_maxdatagram` (alias `global_t38_maxdatagram`) | `[general]`, peer default | none | When larger than the far end's `T38FaxMaxDatagram`, replaces it; it never lowers it. |
 | `tlscertdir` (alias `tlscertfile`) | `[general]` | empty | Certificate directory, or the certificate file itself. Without a usable certificate the TLS and WSS listeners are disabled with an ERROR. A change needs a restart. |
 | `tlsverifyserver` (alias `tlsverify`) | `[general]` | `no` | Verifies the server certificate (chain, subject, date) of the TLS connections we open. WSS has its own TLS set-up, not governed by it. A change needs a restart. |
 | `tos_audio`, `tos_video` | `[general]` | `0` | TOS/DSCP (IPv6 traffic class) of each call's audio / video RTP socket. |
@@ -671,7 +673,7 @@ Realtime family:   sippeers
 Config style:      sip.conf compatible, using sofia.conf
 CLI namespace:     sip ...
 AMI namespace:     SIP...
-Dialplan funcs:    SIPPEER, SIPCHANINFO, SIP_HEADER, CHECKSIPDOMAIN
+Dialplan funcs:    SIPPEER, SIPCHANINFO, SIP_HEADER, CHECKSIPDOMAIN, CHANNEL() SIP items
 ```
 
 Migration rule:
@@ -3084,7 +3086,24 @@ sip show channel <call-id-prefix>
 sip show channelstats
 sip show inuse [all]
 sip show settings
+sip show users [like <regex>]
+sip show user <name>
+sip show domains
+sip show subscriptions
+sip show mwi
+sip show tcp
+sip show objects
+sip show sched
 ```
+
+`sip show users` lists the accounts that may place calls (`type=user` or `type=friend`) with their context, account
+code and whether an ACL limits them; `sip show user <name>` shows what such an account brings to its calls. Neither
+prints a secret, only whether one is set. `sip show domains` lists the local domains (`[Configured]` from `domain=`,
+`[Automatic]` from `autodomain`). `sip show subscriptions` lists the BLF/presence watchers (account, address, Call-ID,
+extension, last state, event/body, seconds left) and the MWI subscribers; `sip show mwi` the outbound MWI
+subscriptions (`mwi_subscribe=`). `sip show tcp` lists the registrations held over TCP, TLS, WS or WSS, with the
+address each device connects from. `sip show objects` counts what `chan_sofia` holds and lists each dialog with its
+references and channel (a debugging aid); `sip show sched` what waits in its scheduler, by callback.
 
 `sip show channel <call-id-prefix>` prints one channel in detail (peer, username,
 From, Request-URI, state, direction, audio/video RTP, SRTP, hold, T.38 and
@@ -3554,9 +3573,26 @@ SIP_HEADER()
 CHECKSIPDOMAIN()
 SIPPEER()
 SIPCHANINFO()
+CHANNEL()      (the SIP items)
 ```
 
-These functions keep existing SIP dialplans compatible with `chan_sofia`.
+These functions keep existing SIP dialplans compatible with `chan_sofia`. As every function here, their arguments
+are separated with `|`.
+
+- `SIP_HEADER(<name>[|<n>])`: any header of the INVITE that started an inbound call (up to 64, as `chan_sip`), by its
+  full name; the n-th occurrence of a repeated one.
+- `CHANNEL(<item>)` on a SIP channel: `peerip`, `recvip` (on an inbound call the address its INVITE came from; on an
+  outbound one the address the call was sent to), `from` (the From URI of an inbound call), `uri` (the far end's
+  Contact without parameters), `useragent`, `peername`, `t38passthrough`, `rtpdest[|audio|video|text]`,
+  `rtpsource[|...]`, `rtpqos[|<stream>[|<field>]]` (one RTCP statistic such as `rxjitter`, `rtt`, `local_ssrc`, or
+  all of them in one line), `secure_signaling` (`1` over TLS or WSS) and `secure_media` (`1` with SRTP).
+  `SIPCHANINFO()` answers the first seven the same way.
+- `SIPPEER(<peer>[,<item>])`: `ip` (default), `port`, `status`, `useragent`, `fullcontact`, `expire`, `context`,
+  `callerid_name`, `callerid_num`, `callgroup`, `pickupgroup`, `codecs`, `codec[n]`, `encryption`, `srtpcipher`,
+  `dynamic`, `curcalls`, `limit`, `busylevel`, `busy_on_active`, `maxforwards`, `language`, `mailbox`,
+  `regexten`, `accountcode`, `chanvar[name]`, `max_contacts`, `qualifyfreq`, `qualifytimeout`, `lastms`,
+  `fromuser`, `fromdomain`, `forceddiversion`, `message_context`.
+- `CHECKSIPDOMAIN(<domain>)`: the domain if it is local (`domain=`, `autodomain`), else empty.
 
 ## Operational Recipes
 

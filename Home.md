@@ -8,7 +8,7 @@ Project website: <https://gabpbx.org/> · en español: <https://gabpbx.org/es/>
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.9.36**; see *What is new* below for each release. Every
+The current release is **GABPBX 1.9.37**; see *What is new* below for each release. Every
 release ships binary packages for Debian 12 and 13, Ubuntu 22.04 and 24.04 and RHEL 9 on the
 [GitHub releases](https://github.com/garacil/gabpbx/releases) page; see **[[Build-and-Installation]]**.
 
@@ -82,6 +82,25 @@ IPv6 together.
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.9.37
+
+`gabpbx`, `chan_sofia.so` and `func_strings.so` change; nothing to configure. See `CHANGES`.
+
+**chan_sofia answers every SIP dialplan function of chan_sip, and the caller is told who answered.**
+- `CHANNEL()` on a SIP channel answers `peerip`, `recvip`, `from`, `uri`, `useragent`, `peername`,
+  `t38passthrough`, `rtpdest`, `rtpsource`, `rtpqos`, `secure_signaling` and `secure_media`, as `chan_sip` did.
+- `SIPPEER()` gains `language`, `mailbox`, `regexten`, `limit`, `busylevel`, `maxforwards`, `chanvar[name]` and
+  `codec[n]`.
+- `SIP_HEADER()` reads any header of the INVITE.
+- The identity of who answered (a trusted `Remote-Party-ID`/`P-Asserted-Identity`, else the called account's
+  `callerid=`) reaches the caller in its own `200 OK`.
+- `storesipcause` keeps every response in `HASH(SIP_CAUSE|<channel>)` on the calling channel.
+- New CLI: `sip show users`, `user`, `domains`, `mwi`, `subscriptions`, `objects`, `sched` and `tcp`.
+- `domain=<host>[,<context>]` is read as in `chan_sip`, and a REGISTER to another domain is refused.
+- `HASH()` with two arguments stored nothing; fixed.
+- The user part written into From/Contact/RPID/PAI/Diversion is escaped to RFC 3261's characters, so a malformed
+  identity received from the network cannot make those headers unparseable.
 
 ## What is new in 1.9.36
 

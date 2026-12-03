@@ -53,7 +53,7 @@ funcs/
 | --- | --- |
 | `func_srv` | SRV lookup functions. |
 | `func_enum` | ENUM functions. |
-| SIP functions | Implemented by SIP channel driver modules such as `chan_sofia` and `chan_sip`: `SIPPEER`, `SIPCHANINFO`, `SIP_HEADER`, `CHECKSIPDOMAIN`. |
+| SIP functions | Implemented by the SIP channel driver (`chan_sofia`, and `chan_sip`): `SIPPEER`, `SIPCHANINFO`, `SIP_HEADER`, `CHECKSIPDOMAIN`, and the SIP items of `CHANNEL()` (`peerip`, `recvip`, `from`, `uri`, `useragent`, `peername`, `t38passthrough`, `rtpdest`, `rtpsource`, `rtpqos`, `secure_signaling`, `secure_media`). See [[Chan-Sofia]]. |
 
 ## Device State, Groups And Modules
 
