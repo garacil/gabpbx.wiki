@@ -102,8 +102,8 @@ sip show blacklist
 
 Sofia-SIP:
 ----------
-  Built against:   2.1.1 (sofia-sip-2.1.1)
-  Runtime version: sofia-sip-2.1.1
+  Built against:   2.1.2 (sofia-sip-2.1.2)
+  Runtime version: sofia-sip-2.1.2
   Loaded library:  /usr/local/lib/libsofia-sip-ua.so.0
 ```
 

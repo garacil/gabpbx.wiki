@@ -2339,7 +2339,7 @@ Options:
 callcounter=no
 call-limit=0
 busylevel=0
-busy_on_active=no
+busy_on_busy=no
 ```
 
 Behavior:
@@ -2347,13 +2347,17 @@ Behavior:
 - Active, ringing and on-hold counters are tracked.
 - `call-limit` enforces a hard cap.
 - `busylevel` can create a softer busy threshold.
-- `busy_on_active` returns BUSY to a new call when **any device** registered to the account
-  is already on a call, instead of ringing the other devices (or presenting the call as
-  call-waiting). It counts every registered contact's active calls, so it works across all
-  of an account's devices. **Self-call exception (1.8.0):** a device dialing its own
-  extension does not trip `busy_on_active` on account of its own in-progress leg — the
-  caller's own binding is excluded from the check — while a *different* device already in a
-  call still returns BUSY.
+- `busy_on_busy` returns BUSY (the caller gets `486 Busy Here`) to a new call when **any
+  device** registered to the account is already on a call, instead of ringing the other
+  devices (or presenting the call as call-waiting). It counts every registered contact's
+  active calls, so it works across all of an account's devices. In `[general]` or per peer;
+  as a realtime column it is read as `1`/`0` or `yes`/`no`. It was named `busy_on_active`
+  before 1.9.41, and that name is still read the same. **Self-call exception (1.8.0):** a
+  device dialing its own extension does not trip `busy_on_busy` on account of its own
+  in-progress leg — the caller's own binding is excluded from the check — while a
+  *different* device already in a call still returns BUSY. Up to 1.9.40 the option refused
+  the first call to an account with one registered device and its busy reached the caller
+  as 603; both fixed in 1.9.41.
 
 CLI:
 
@@ -2732,6 +2736,16 @@ whose VoIP pushes macOS drops, as long as it registers without a token.
 `sip push purge <peer> <device-id>` forgets one stored token, in the cache and in the
 database, when an operator knows it is useless.
 
+**Answered elsewhere, told by SIP to a device that wakes late (1.9.41).** A push that must
+show a call (an iPhone's VoIP push) cannot be taken back by another push. A pushed device
+that no `call_cancel` can tell, and whose wake REGISTER comes after another device or
+destination answered, gets once, within `push_wait` of the push, an INVITE with the Call-ID
+its push announced (the `uuid`), without SDP, and at once the CANCEL of that INVITE with
+`Reason: SIP;cause=200;text="Call completed elsewhere"` (RFC 3261 §9.1, RFC 3326 §3.1), so
+its card ends as answered elsewhere and not as a missed call. If the device answers 200
+before the CANCEL reaches it, it gets the ACK and a BYE with the same Reason. The app must
+accept an INVITE without a body (RFC 3261 §13.2.1) for this to clear its card.
+
 **Stopping an Android card the call never reaches (1.9.13).** On Android the call push puts the
 incoming-call card on screen by itself. If the app never manages to send its wake REGISTER
 (some vendors stop the background work that would send it), the phone never gets the INVITE,
@@ -2745,7 +2759,9 @@ receive an INVITE for that call:
   other devices of the account ends unanswered.
 - `reason=answered_elsewhere`: another destination of the same Dial answered (the case in
   which the SIP CANCEL carries `Reason: SIP;cause=200`), another device of the account
-  answered, or the call went to one device only, so the others will never get an INVITE.
+  answered. When a waiting call is delivered to the one device that registered, the others
+  are told at the outcome of that call (since 1.9.41): `answered_elsewhere` when it is
+  answered, `cancelled` when the caller hangs up.
 - `reason=timeout`: no device registered within `push_wait`.
 
 Devices that got the INVITE are recognised by their `+sip.instance` and receive the normal SIP

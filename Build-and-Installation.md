@@ -148,7 +148,7 @@ pkg-config --modversion sofia-sip-ua
 The expected Sofia-SIP package version from the validated Debian 13 build was:
 
 ```text
-2.1.1
+2.1.2
 ```
 
 Build and install GABPBX:
@@ -237,13 +237,13 @@ lsofia-sip-ua
 ### Install Sofia-SIP From the Packages
 
 The Sofia-SIP release GABPBX is built against ships binary packages too, on its
-[GitHub release page](https://github.com/garacil/sofia-sip/releases/tag/v2.1.1), with `SHA256SUMS`:
+[GitHub release page](https://github.com/garacil/sofia-sip/releases/tag/v2.1.2), with `SHA256SUMS`:
 
 | Distribution | Package | Install |
 | --- | --- | --- |
-| Debian 12, Debian 13 | `sofia-sip_2.1.1-1.debian12_amd64.deb`, `.debian13` | `apt install ./sofia-sip_…deb` |
-| Ubuntu 22.04, Ubuntu 24.04 | `sofia-sip_2.1.1-1.ubuntu22.04_amd64.deb`, `.ubuntu24.04` | `apt install ./sofia-sip_…deb` |
-| RHEL 9, AlmaLinux 9, Rocky Linux 9 | `sofia-sip-2.1.1-1.el9.x86_64.rpm` | `dnf install ./sofia-sip-…rpm` |
+| Debian 12, Debian 13 | `sofia-sip_2.1.2-1.debian12_amd64.deb`, `.debian13` | `apt install ./sofia-sip_…deb` |
+| Ubuntu 22.04, Ubuntu 24.04 | `sofia-sip_2.1.2-1.ubuntu22.04_amd64.deb`, `.ubuntu24.04` | `apt install ./sofia-sip_…deb` |
+| RHEL 9, AlmaLinux 9, Rocky Linux 9 | `sofia-sip-2.1.2-1.el9.x86_64.rpm` | `dnf install ./sofia-sip-…rpm` |
 
 Each installs exactly what the source build below installs, in the same place: the library
 and its GLib binding in `/usr/local/lib`, the headers in `/usr/local/include/sofia-sip-1.13`,
@@ -259,18 +259,20 @@ The GABPBX binary packages do not need it: they carry their own copy.
 
 `chan_sofia` builds against Sofia-SIP's NUA API, from our fork rather than the distribution's
 package.
-GABPBX is built and tested against **[Sofia-SIP v2.1.1](https://github.com/garacil/sofia-sip/releases/tag/v2.1.1)**,
+GABPBX is built and tested against **[Sofia-SIP v2.1.2](https://github.com/garacil/sofia-sip/releases/tag/v2.1.2)**,
 published in [garacil/sofia-sip](https://github.com/garacil/sofia-sip) (a fork of
-[freeswitch/sofia-sip](https://github.com/freeswitch/sofia-sip)) — a **warning-clean build** of Sofia-SIP 2.1.1
+[freeswitch/sofia-sip](https://github.com/freeswitch/sofia-sip)) — a **warning-clean build** of Sofia-SIP 2.1.2
 that compiles absolutely clean on GCC 14 and OpenSSL 3 (zero warnings, no ABI change, soname `0.6.0`) and, on a host with
 several addresses, sends each new request from the address the route picks, as `chan_sip` does.
-Download and compile **that release** into `/usr/local` (`pkg-config --modversion sofia-sip-ua` reports `2.1.1`):
+2.1.2 fixes the WebSocket reader (WS and WSS) and the use of the OpenSSL error queue (WSS and TLS): with 2.1.1
+and before, the close of one client's connection could make the server drop another client's connection.
+Download and compile **that release** into `/usr/local` (`pkg-config --modversion sofia-sip-ua` reports `2.1.2`):
 
 ```sh
-# download the v2.1.1 release source and build it
-wget https://github.com/garacil/sofia-sip/archive/refs/tags/v2.1.1.tar.gz
-tar xzf v2.1.1.tar.gz
-cd sofia-sip-2.1.1
+# download the v2.1.2 release source and build it
+wget https://github.com/garacil/sofia-sip/archive/refs/tags/v2.1.2.tar.gz
+tar xzf v2.1.2.tar.gz
+cd sofia-sip-2.1.2
 ./autogen.sh             # generate ./configure (the release source ships without it; ./bootstrap.sh also works)
 ./configure --prefix=/usr/local
 make
@@ -283,7 +285,7 @@ Or fetch the same release with git, if you prefer:
 ```sh
 git clone https://github.com/garacil/sofia-sip.git
 cd sofia-sip
-git checkout v2.1.1  # the release chan_sofia is built + tested against (warning-clean on GCC 14 / OpenSSL 3)
+git checkout v2.1.2  # the release chan_sofia is built + tested against (warning-clean on GCC 14 / OpenSSL 3)
 ./autogen.sh             # generate ./configure on a fresh clone (./bootstrap.sh also works)
 ./configure --prefix=/usr/local
 make && make install && ldconfig

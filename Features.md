@@ -518,7 +518,9 @@ with the screen off. A device that registers without a token asks for no push
 A device pushed for a call that never reached it gets an FCM `call_cancel` with the
 same `uuid` and the reason (`cancelled`, `answered_elsewhere`, `timeout`), so its
 incoming-call card does not ring on after the call. A call parked when the PBX
-stopped is cancelled at the next start.
+stopped is cancelled at the next start. A device that no such push can tell (an iPhone)
+and that wakes after another device answered gets an INVITE and its CANCEL with
+`Reason: SIP;cause=200` (1.9.41), so it shows no missed call.
 
 ### Registrations that never lapse
 `push_reregister=yes`: an FCM device gets a silent `reregister` push shortly before

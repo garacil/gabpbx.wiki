@@ -8,7 +8,7 @@ Project website: <https://gabpbx.org/> · en español: <https://gabpbx.org/es/>
 This wiki documents GABPBX as a system: architecture, modules, configuration,
 operation and implementation notes taken from the source tree.
 
-The current release is **GABPBX 1.9.37**; see *What is new* below for each release. Every
+The current release is **GABPBX 1.9.41**; see *What is new* below for each release. Every
 release ships binary packages for Debian 12 and 13, Ubuntu 22.04 and 24.04 and RHEL 9 on the
 [GitHub releases](https://github.com/garacil/gabpbx/releases) page; see **[[Build-and-Installation]]**.
 
@@ -82,6 +82,35 @@ IPv6 together.
 Start at **[[Chan-Sofia]]**, then **[[Features]]** for the full catalogue,
 **[[WebRTC]]** for the browser story, **[[Migrating-from-chan_sip]]** for the
 swap, and **[[Security]]** for the hardening posture.
+
+## What is new in 1.9.41
+
+`chan_sofia.so`, `res_config_pgsql.so`, `cdr_manager.so` and `gabpbx` change; Sofia-SIP goes to `v2.1.2`. See `CHANGES`.
+
+**`busy_on_busy` works, and a phone woken by push after the answer is told «answered elsewhere».**
+- `busy_on_active` is now `busy_on_busy` (the old name is still read; as a realtime column `1`/`0` or `yes`/`no`).
+  With it on, a second call to an account that is talking gets `486 Busy Here`. It used to refuse the first call to
+  an account with one device, and its busy reached the caller as 603. The AMI `SIPshowpeer` header is `BusyOnBusy:`.
+- A pushed device that no `call_cancel` push can tell (an iPhone) and that registers after another device answered
+  gets an INVITE with the pushed Call-ID and its CANCEL with `Reason: SIP;cause=200`, so it shows no missed call.
+- Pushed Android devices are told `answered_elsewhere` when the call is answered, no longer when it starts to ring
+  on another device.
+- With `sendrpid=rpid`, each INVITE of a call to several devices says `;party=calling`.
+- Realtime SQL longer than 1024 bytes is no longer cut; `ast_samp2tv()` is exact at 48 kHz; `cdr_manager` releases
+  its lock when it cannot allocate its channel.
+- Sofia-SIP 2.1.2: the close of one WebSocket client no longer makes the server drop another client's connection.
+
+## What is new in 1.9.40
+
+`codec_opus.so` and `res_config_pgsql.so` change. The Opus that gabpbx encodes keeps its RTP timing (no marker bit
+on every packet, timestamps advancing 960 per 20 ms); realtime tables named `schema.table` can be updated; a
+realtime update of two or more columns works. See `CHANGES`.
+
+## What is new in 1.9.39
+
+`res_config_pgsql.so` changes. A realtime value that holds a `;` stays whole when it comes from the query cache.
+This release carries 1.9.38: `senduniqueid` (`[general]`, default `no`) puts the call's uniqueid in a header of
+every INVITE that starts an outgoing call. See `CHANGES`.
 
 ## What is new in 1.9.37
 
